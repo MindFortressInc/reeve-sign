@@ -1,10 +1,10 @@
-import { isBase64Image } from '@documenso/lib/constants/signatures';
 import type { TRecipientActionAuth } from '@documenso/lib/types/document-auth';
 import type { TSignEnvelopeFieldValue } from '@documenso/trpc/server/envelope-router/sign-envelope-field.types';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { useLingui } from '@lingui/react/macro';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
+import { getFieldSignedEventData } from '~/utils/field-signing/field-signed-event';
 
 import { useRequiredEnvelopeSigningContext } from '../document-signing/envelope-signing-provider';
 
@@ -26,10 +26,7 @@ export const useSignEnvelopeField = () => {
 
       // ?: The two callbacks below are used within the embedding context
       if (inserted && onFieldSigned) {
-        const value = payload.value ? JSON.stringify(payload.value) : undefined;
-        const isBase64 = value ? isBase64Image(value) : undefined;
-
-        onFieldSigned({ fieldId, value, isBase64 });
+        onFieldSigned(getFieldSignedEventData(fieldId, payload));
       }
 
       if (!inserted && onFieldUnsigned) {
