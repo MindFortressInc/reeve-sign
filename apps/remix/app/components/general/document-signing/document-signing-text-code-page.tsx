@@ -105,7 +105,7 @@ export const DocumentSigningTextCodePageView = ({ token, destination }: Document
 
         {hasSentCode ? (
           <form className="mt-4 space-y-3" onSubmit={onVerify}>
-            <fieldset className="space-y-3" disabled={isConfirming || revalidator.state === 'loading'}>
+            <fieldset className="space-y-3" disabled={isConfirming || isRequesting || revalidator.state === 'loading'}>
               <Label htmlFor="text-code">
                 <Trans>Code</Trans>
               </Label>

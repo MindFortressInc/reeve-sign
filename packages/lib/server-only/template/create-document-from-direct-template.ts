@@ -17,7 +17,6 @@ import {
 import { DateTime } from 'luxon';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
-
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '../../types/document-audit-logs';
@@ -53,6 +52,7 @@ import { sendDocument } from '../document/send-document';
 import { validateFieldAuth } from '../document/validate-field-auth';
 import { incrementDocumentId } from '../envelope/increment-id';
 import { finalizeFieldFileUpload } from '../field/finalize-field-file-upload';
+import { isTextCodeRequired } from '../recipient/text-code-pass';
 import { getTeamSettings } from '../team/get-team-settings';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
@@ -251,6 +251,16 @@ export const createDocumentFromDirectTemplate = async ({
 
   if (directTemplateEnvelope.updatedAt.getTime() !== templateUpdatedAt.getTime()) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, { message: 'Template no longer matches' });
+  }
+
+  // DEV-21702: the gate below reads the template's global access auth only; a
+  // text code set on the direct recipient itself is refused here.
+  if (
+    isTextCodeRequired({ documentAuthOptions: directTemplateEnvelope.authOptions, recipient: directTemplateRecipient })
+  ) {
+    throw new AppError(AppErrorCode.UNAUTHORIZED, {
+      message: 'A text code cannot be required on a direct link: there is no stored phone to text.',
+    });
   }
 
   const { derivedRecipientAccessAuth, documentAuthOption: templateAuthOptions } = extractDocumentAuthMethods({

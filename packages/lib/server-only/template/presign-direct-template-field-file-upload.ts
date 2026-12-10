@@ -1,13 +1,13 @@
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType, FieldType } from '@prisma/client';
 import { match } from 'ts-pattern';
-
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DocumentAccessAuth, DocumentAuth } from '../../types/document-auth';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { presignFieldFileUpload } from '../field/presign-field-file-upload';
 import { assertRateLimit } from '../rate-limit/rate-limit-middleware';
 import { directTemplateFileUploadRateLimit } from '../rate-limit/rate-limits';
+import { isTextCodeRequired } from '../recipient/text-code-pass';
 
 export type PresignDirectTemplateFieldFileUploadOptions = {
   directTemplateToken: string;
@@ -73,6 +73,12 @@ export const presignDirectTemplateFieldFileUpload = async ({
           directTemplateRecipientId: true,
         },
       },
+      recipients: {
+        select: {
+          id: true,
+          authOptions: true,
+        },
+      },
     },
   });
 
@@ -83,6 +89,18 @@ export const presignDirectTemplateFieldFileUpload = async ({
   if (envelope.internalVersion !== 2) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: 'File uploads are only supported on version 2 templates',
+    });
+  }
+
+  // DEV-21702: refuse what createDocumentFromDirectTemplate refuses: a text code on the direct recipient.
+  const directRecipient = envelope.recipients.find((r) => r.id === envelope.directLink?.directTemplateRecipientId);
+
+  if (
+    directRecipient &&
+    isTextCodeRequired({ documentAuthOptions: envelope.authOptions, recipient: directRecipient })
+  ) {
+    throw new AppError(AppErrorCode.UNAUTHORIZED, {
+      message: 'A text code cannot be required on a direct link: there is no stored phone to text.',
     });
   }
 
