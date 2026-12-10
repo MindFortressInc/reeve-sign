@@ -287,7 +287,12 @@ const CompletedSigningPageView = ({ loaderData }: CompletedSigningPageViewProps)
                   <Trans>All recipients have signed. The signed document can be downloaded here shortly.</Trans>
                 </p>
               ))
-              .with({ deletedAt: null, hasEmail: false }, () => (
+              .with({ status: 'REJECTED', hasEmail: false }, () => (
+                <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
+                  <Trans>This document was rejected, so it will not be completed.</Trans>
+                </p>
+              ))
+              .with({ status: 'PENDING', deletedAt: null, hasEmail: false }, () => (
                 <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
                   <Trans>Open this link again to download the signed document once everyone has signed.</Trans>
                 </p>
