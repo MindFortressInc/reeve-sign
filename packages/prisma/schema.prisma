@@ -564,6 +564,14 @@ enum SendStatus {
   SENT
 }
 
+/// DEV-21702: how Reeve delivered the signing link, for the signing certificate.
+enum RecipientDeliveryChannel {
+  EMAIL
+  SMS
+  SLACK
+  LINK
+}
+
 enum SigningStatus {
   NOT_SIGNED
   SIGNED
@@ -600,6 +608,10 @@ model Recipient {
   readStatus           ReadStatus    @default(NOT_OPENED)
   signingStatus        SigningStatus @default(NOT_SIGNED)
   sendStatus           SendStatus    @default(NOT_SENT)
+  /// DEV-21702: set by Reeve at create; null for recipients created before it (derived from the email).
+  deliveryChannel      RecipientDeliveryChannel?
+  /// DEV-21702: masked destination only ("•••• 4321", "@user (workspace)"), never a full phone number.
+  deliveryDestination  String?       @db.VarChar(255)
   envelope             Envelope      @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
   fields               Field[]
   signatures           Signature[]

@@ -1,5 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
-import { type TRecipientAccessAuth, ZDocumentAccessAuthSchema } from '@documenso/lib/types/document-auth';
+import { type TRecipientAccessAuth, ZRecipientAccessAuthSchema } from '@documenso/lib/types/document-auth';
 import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { fieldsContainUnsignedRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { zEmail } from '@documenso/lib/utils/zod';
@@ -65,7 +65,7 @@ export type DocumentSigningCompleteDialogProps = {
 const ZNextSignerFormSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   email: zEmail('Invalid email address'),
-  accessAuthOptions: ZDocumentAccessAuthSchema.optional(),
+  accessAuthOptions: ZRecipientAccessAuthSchema.optional(),
 });
 
 type TNextSignerFormSchema = z.infer<typeof ZNextSignerFormSchema>;

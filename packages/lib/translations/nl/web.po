@@ -2715,6 +2715,10 @@ msgstr "Clientgeheim is verplicht"
 msgid "Close"
 msgstr "Sluiten"
 
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Code"
+msgstr ""
+
 #: apps/remix/app/components/general/document-signing/document-signing-page-view-v2.tsx
 msgid "Collapse sidebar"
 msgstr "Zijbalk samenvouwen"
@@ -4954,6 +4958,10 @@ msgstr "Nummer invoeren"
 msgid "Enter Text"
 msgstr "Tekst invoeren"
 
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Enter the code from the text."
+msgstr ""
+
 #: apps/remix/app/components/dialogs/organisation-email-domain-create-dialog.tsx
 msgid "Enter the domain you want to use for sending emails (without http:// or www)"
 msgstr "Voer het domein in dat je wilt gebruiken voor het verzenden van e-mails (zonder http:// of www)"
@@ -6378,6 +6386,10 @@ msgstr "Link verloopt over 1 uur."
 msgid "Link expires in 30 minutes."
 msgstr "Link verloopt over 30 minuten."
 
+#: packages/lib/utils/certificate-signer-lines.ts
+msgid "Link given by sender"
+msgstr ""
+
 #: apps/remix/app/routes/_authenticated+/t.$teamUrl+/settings.public-profile.tsx
 msgctxt "Action button to link template to public profile"
 msgid "Link template"
@@ -7130,6 +7142,10 @@ msgstr "Geen geldige ontvangers gevonden"
 #: packages/ui/primitives/multi-select-combobox.tsx
 msgid "No value found."
 msgstr "Geen waarde gevonden."
+
+#: packages/lib/utils/certificate-signer-lines.ts
+msgid "No verification"
+msgstr ""
 
 #: apps/remix/app/routes/_unauthenticated+/forgot-password.tsx
 msgid "No worries, it happens! Enter your email and we'll email you a special link to reset your password."
@@ -8145,6 +8161,11 @@ msgstr "Opnieuw registreren"
 msgid "Re-register Email Domain"
 msgstr "E-maildomein opnieuw registreren"
 
+#: apps/remix/app/routes/_internal+/[__htmltopdf]+/certificate.tsx
+#: packages/lib/server-only/pdf/render-certificate.ts
+msgid "Reached"
+msgstr ""
+
 #: packages/ui/primitives/document-flow/field-items-advanced-settings/checkbox-field.tsx
 #: packages/ui/primitives/document-flow/field-items-advanced-settings/dropdown-field.tsx
 #: packages/ui/primitives/document-flow/field-items-advanced-settings/number-field.tsx
@@ -8592,6 +8613,10 @@ msgstr "Passkey vereisen"
 #: packages/lib/constants/document-auth.ts
 msgid "Require password"
 msgstr "Wachtwoord vereisen"
+
+#: packages/lib/constants/document-auth.ts
+msgid "Require text code"
+msgstr ""
 
 #: packages/ui/primitives/document-flow/field-items-advanced-settings/checkbox-field.tsx
 #: packages/ui/primitives/document-flow/field-items-advanced-settings/dropdown-field.tsx
@@ -9162,6 +9187,14 @@ msgstr "Verzenden"
 msgid "Send a test webhook with sample data to verify your integration is working correctly."
 msgstr "Stuur een testwebhook met voorbeeldgegevens om te verifiëren dat je integratie correct werkt."
 
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Send again"
+msgstr ""
+
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Send code"
+msgstr ""
+
 #: apps/remix/app/components/forms/send-confirmation-email.tsx
 msgid "Send confirmation email"
 msgstr "Bevestigingsmail verzenden"
@@ -9615,6 +9648,14 @@ msgstr "Site‑instellingen"
 msgid "Skip"
 msgstr "Overslaan"
 
+#: packages/lib/utils/certificate-signer-lines.ts
+msgid "Slack DM"
+msgstr ""
+
+#: packages/lib/utils/certificate-signer-lines.ts
+msgid "Slack DM to"
+msgstr ""
+
 #: packages/lib/server-only/pdf/render-certificate.ts
 msgid "SMS"
 msgstr "SMS"
@@ -9745,6 +9786,10 @@ msgstr "Er is iets misgegaan. Probeer het opnieuw of neem contact op met support
 #: apps/remix/app/components/dialogs/envelope-rename-dialog.tsx
 msgid "Something went wrong. Please try again."
 msgstr "Er is iets misgegaan. Probeer het opnieuw."
+
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Something went wrong. Try again."
+msgstr ""
 
 #: apps/remix/app/components/general/document/document-audit-log-download-button.tsx
 msgid "Sorry, we were unable to download the audit logs. Please try again later."
@@ -10337,6 +10382,10 @@ msgstr "Tekst"
 #: packages/ui/primitives/document-flow/field-items-advanced-settings/text-field.tsx
 msgid "Text Align"
 msgstr "Tekstuitlijning"
+
+#: packages/lib/utils/certificate-signer-lines.ts
+msgid "Text code"
+msgstr ""
 
 #: apps/remix/app/routes/_authenticated+/admin+/site-settings.tsx
 msgid "Text Color"
@@ -11330,6 +11379,10 @@ msgstr "Token niet gevonden"
 msgid "Too many requests"
 msgstr "Te veel verzoeken"
 
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Too many tries. Wait a few minutes, then try again."
+msgstr ""
+
 #: apps/remix/app/components/forms/editor/editor-field-generic-field-forms.tsx
 msgid "Top"
 msgstr "Boven"
@@ -11963,6 +12016,15 @@ msgstr "Verificatie‑e‑mail verzonden"
 msgid "Verification email sent successfully."
 msgstr "Verificatie‑e‑mail succesvol verzonden."
 
+#: apps/remix/app/routes/_internal+/[__htmltopdf]+/certificate.tsx
+#: packages/lib/server-only/pdf/render-certificate.ts
+msgid "Verified"
+msgstr ""
+
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Verify"
+msgstr ""
+
 #: apps/remix/app/components/general/document-signing/access-auth-2fa-form.tsx
 msgid "Verify & Complete"
 msgstr "Verifiëren en voltooien"
@@ -11991,6 +12053,10 @@ msgstr "Verifieer je e‑mailadres om alle functies te ontgrendelen."
 #: apps/remix/app/components/general/envelope/envelope-upload-button.tsx
 msgid "Verify your email to upload documents."
 msgstr "Verifieer je e‑mail om documenten te uploaden."
+
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "Verify your phone"
+msgstr ""
 
 #: packages/email/templates/confirm-team-email.tsx
 msgid "Verify your team email address"
@@ -12576,6 +12642,14 @@ msgstr "We scannen uw document om handtekeningvelden te vinden en te bepalen wie
 #: apps/remix/app/components/general/document-signing/access-auth-2fa-form.tsx
 msgid "We'll send a 6-digit code to your email"
 msgstr "We sturen een 6-cijferige code naar uw e-mailadres"
+
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "We'll text a code to <0>{destination}</0>. Enter it to open the document."
+msgstr ""
+
+#: apps/remix/app/components/general/document-signing/document-signing-text-code-page.tsx
+msgid "We'll text a code to your phone. Enter it to open the document."
+msgstr ""
 
 #: apps/remix/app/components/tables/documents-table-empty-state.tsx
 #: apps/remix/app/routes/_authenticated+/t.$teamUrl+/templates._index.tsx

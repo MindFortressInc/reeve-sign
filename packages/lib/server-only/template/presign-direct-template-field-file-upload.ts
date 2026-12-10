@@ -3,7 +3,7 @@ import { DocumentStatus, EnvelopeType, FieldType } from '@prisma/client';
 import { match } from 'ts-pattern';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
-import { DocumentAccessAuth } from '../../types/document-auth';
+import { DocumentAccessAuth, DocumentAuth } from '../../types/document-auth';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { presignFieldFileUpload } from '../field/presign-field-file-upload';
 import { assertRateLimit } from '../rate-limit/rate-limit-middleware';
@@ -97,6 +97,7 @@ export const presignDirectTemplateFieldFileUpload = async ({
   const isAccessAuthValid = match(derivedRecipientAccessAuth.at(0))
     .with(DocumentAccessAuth.ACCOUNT, () => userId !== undefined)
     .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct templates
+    .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
     .with(undefined, () => true)
     .exhaustive();
 

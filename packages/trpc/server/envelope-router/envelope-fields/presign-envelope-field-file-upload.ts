@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { presignFieldFileUpload } from '@documenso/lib/server-only/field/presign-field-file-upload';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
 
@@ -35,6 +36,9 @@ export const presignEnvelopeFieldFileUploadRoute = procedure
     if (!recipient) {
       throw new AppError(AppErrorCode.NOT_FOUND);
     }
+
+    // DEV-21702: only the browser that proved the text code may fill a field.
+    await assertTextCodeAccessByToken({ token });
 
     const field = await prisma.field.findFirst({
       where: {

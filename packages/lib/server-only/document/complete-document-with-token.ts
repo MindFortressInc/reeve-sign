@@ -32,6 +32,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
+import { assertTextCodeAccess } from '../recipient/text-code-pass';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 import { isRecipientAuthorized } from './is-recipient-authorized';
 import { sendPendingEmail } from './send-pending-email';
@@ -118,6 +119,9 @@ export const completeDocumentWithToken = async ({
       throw new Error(`Recipient ${recipient.id} attempted to complete the document before it was their turn`);
     }
   }
+
+  // DEV-21702: a text-code signer completes only from the browser that proved the code.
+  assertTextCodeAccess({ documentAuthOptions: envelope.authOptions, recipient });
 
   // Check ACCESS AUTH 2FA validation during document completion
   const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({

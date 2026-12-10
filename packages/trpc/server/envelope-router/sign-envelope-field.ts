@@ -2,6 +2,7 @@ import { isBase64Image } from '@documenso/lib/constants/signatures';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { validateFieldAuth } from '@documenso/lib/server-only/document/validate-field-auth';
 import { finalizeFieldFileUpload } from '@documenso/lib/server-only/field/finalize-field-file-upload';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { parseFileUploadCustomText } from '@documenso/lib/types/field-file-upload';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
@@ -40,6 +41,9 @@ export const signEnvelopeFieldRoute = procedure
     if (!recipient) {
       throw new AppError(AppErrorCode.NOT_FOUND);
     }
+
+    // DEV-21702: a text-code signer signs only from the browser that proved the code.
+    await assertTextCodeAccessByToken({ token });
 
     // This initial lookup is for ROUTING only (which envelope to lock, whether
     // this recipient is even allowed to touch this field at all). Every

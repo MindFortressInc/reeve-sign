@@ -15,9 +15,10 @@ import { getNextPendingRecipient } from '@documenso/lib/server-only/recipient/ge
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { getRecipientSignatures } from '@documenso/lib/server-only/recipient/get-recipient-signatures';
 import { getRecipientsForAssistant } from '@documenso/lib/server-only/recipient/get-recipients-for-assistant';
+import { hasTextCodePass } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTeamSettings } from '@documenso/lib/server-only/team/get-team-settings';
 import { getUserByEmail } from '@documenso/lib/server-only/user/get-user-by-email';
-import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
+import { DocumentAccessAuth, RecipientAccessAuth } from '@documenso/lib/types/document-auth';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { isRecipientExpired } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
@@ -25,7 +26,7 @@ import { SigningCard3D } from '@documenso/ui/components/signing-card';
 import { Trans } from '@lingui/react/macro';
 import { DocumentSigningOrder, DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
 import { Clock8 } from 'lucide-react';
-import { Link, redirect } from 'react-router';
+import { Link, redirect, useParams } from 'react-router';
 import { getOptionalLoaderContext } from 'server/utils/get-loader-session';
 import { match } from 'ts-pattern';
 
@@ -35,6 +36,7 @@ import { DocumentSigningAuthProvider } from '~/components/general/document-signi
 import { DocumentSigningPageViewV1 } from '~/components/general/document-signing/document-signing-page-view-v1';
 import { DocumentSigningPageViewV2 } from '~/components/general/document-signing/document-signing-page-view-v2';
 import { DocumentSigningProvider } from '~/components/general/document-signing/document-signing-provider';
+import { DocumentSigningTextCodePageView } from '~/components/general/document-signing/document-signing-text-code-page';
 import { EnvelopeSigningProvider } from '~/components/general/document-signing/envelope-signing-provider';
 import { RecipientBranding } from '~/components/general/recipient-branding';
 import { useCspNonce } from '~/utils/nonce';
@@ -109,12 +111,23 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
     match(accesssAuth)
       .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true) // Allow without account requirement
+      .with(RecipientAccessAuth.SMS_CODE, () => hasTextCodePass(recipient))
       .exhaustive(),
   );
 
   let recipientHasAccount: boolean | null = null;
 
   if (!isAccessAuthValid) {
+    // DEV-21702: a text-code signer gets the code prompt, not a login wall.
+    if (derivedRecipientAccessAuth.includes(RecipientAccessAuth.SMS_CODE)) {
+      return {
+        isDocumentAccessValid: false,
+        recipientEmail: recipient.email,
+        recipientHasAccount,
+        textCode: { destination: recipient.deliveryDestination },
+      } as const;
+    }
+
     recipientHasAccount = await getUserByEmail({ email: recipient.email })
       .then((user) => !!user)
       .catch(() => false);
@@ -123,6 +136,7 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
       isDocumentAccessValid: false,
       recipientEmail: recipient.email,
       recipientHasAccount,
+      textCode: null,
     } as const;
   }
 
@@ -218,6 +232,7 @@ const handleV2Loader = async ({ params, request }: Route.LoaderArgs) => {
     match(accesssAuth)
       .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true) // Allow without account requirement
+      .with(RecipientAccessAuth.SMS_CODE, () => true) // Enforced by getEnvelopeForRecipientSigning above
       .exhaustive(),
   );
 
@@ -232,6 +247,7 @@ const handleV2Loader = async ({ params, request }: Route.LoaderArgs) => {
       isDocumentAccessValid: false,
       recipientEmail: recipient.email,
       recipientHasAccount,
+      textCode: null,
     } as const;
   }
 
@@ -336,11 +352,16 @@ export default function SigningPage() {
 }
 
 const SigningPageV1 = ({ data }: { data: Awaited<ReturnType<typeof handleV1Loader>> }) => {
+  const { token } = useParams();
   const { sessionData } = useOptionalSession();
 
   const user = sessionData?.user;
 
   if (!data.isDocumentAccessValid) {
+    if (data.textCode) {
+      return <DocumentSigningTextCodePageView token={token ?? ''} destination={data.textCode.destination} />;
+    }
+
     return <DocumentSigningAuthPageView email={data.recipientEmail} emailHasAccount={!!data.recipientHasAccount} />;
   }
 
@@ -433,10 +454,15 @@ const SigningPageV1 = ({ data }: { data: Awaited<ReturnType<typeof handleV1Loade
 };
 
 const SigningPageV2 = ({ data }: { data: Awaited<ReturnType<typeof handleV2Loader>> }) => {
+  const { token } = useParams();
   const { sessionData } = useOptionalSession();
   const user = sessionData?.user;
 
   if (!data.isDocumentAccessValid) {
+    if (data.textCode) {
+      return <DocumentSigningTextCodePageView token={token ?? ''} destination={data.textCode.destination} />;
+    }
+
     return <DocumentSigningAuthPageView email={data.recipientEmail} emailHasAccount={!!data.recipientHasAccount} />;
   }
 

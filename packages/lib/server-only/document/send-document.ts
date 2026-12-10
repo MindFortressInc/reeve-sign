@@ -34,7 +34,7 @@ import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../
 import { getFileServerSide } from '../../universal/upload/get-file.server';
 import { putNormalizedPdfFileServerSide } from '../../universal/upload/put-file.server';
 import { isDocumentCompleted } from '../../utils/document';
-import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { isRecipientEmailRequiredForAuth } from '../../utils/document-auth';
 import { type EnvelopeIdOptions, mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { toCheckboxCustomText, toRadioCustomText } from '../../utils/fields';
 import { getRecipientsWithMissingFields, isRecipientEmailValidForSending } from '../../utils/recipients';
@@ -126,16 +126,15 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
     throw new Error('Missing envelope items');
   }
 
-  // Validate that recipients with auth requirements have a valid email.
+  // Validate that recipients with auth requirements have a valid email. A text
+  // code (DEV-21702) needs none: it goes to the phone Reeve stored for them.
   envelope.recipients.forEach((recipient) => {
-    const auth = extractDocumentAuthMethods({
-      documentAuth: envelope.authOptions,
-      recipientAuth: recipient.authOptions,
-    });
-
     if (
       recipient.role !== RecipientRole.CC &&
-      (auth.recipientAccessAuthRequired || auth.recipientActionAuthRequired) &&
+      isRecipientEmailRequiredForAuth({
+        documentAuth: envelope.authOptions,
+        recipientAuth: recipient.authOptions,
+      }) &&
       !isRecipientEmailValidForSending(recipient)
     ) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
