@@ -18,9 +18,10 @@ import { type Field, type Recipient, RecipientRole } from '@prisma/client';
 import { useId, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
-
+import { getOptionalEmailDialogProps } from '~/utils/optional-signer-email';
 import { AssistantConfirmationDialog, type NextSigner } from '../../dialogs/assistant-confirmation-dialog';
-import { DocumentSigningCompleteDialog, getOptionalEmailDialogProps } from './document-signing-complete-dialog';
+
+import { DocumentSigningCompleteDialog } from './document-signing-complete-dialog';
 import { useRequiredDocumentSigningContext } from './document-signing-provider';
 
 export type DocumentSigningFormProps = {
@@ -146,7 +147,7 @@ export const DocumentSigningForm = ({
                     completeDocument({ nextSigner, accessAuthOptions, recipientOverride })
                   }
                   recipient={recipient}
-                  {...getOptionalEmailDialogProps(recipient)}
+                  {...getOptionalEmailDialogProps(recipient, fullName)}
                   allowDictateNextSigner={document.documentMeta?.allowDictateNextSigner}
                   defaultNextSigner={
                     nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined
@@ -288,7 +289,7 @@ export const DocumentSigningForm = ({
                     })
                   }
                   recipient={recipient}
-                  {...getOptionalEmailDialogProps(recipient)}
+                  {...getOptionalEmailDialogProps(recipient, fullName)}
                   allowDictateNextSigner={nextRecipient && document.documentMeta?.allowDictateNextSigner}
                   defaultNextSigner={
                     nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined

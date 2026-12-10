@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getOptionalEmailDialogProps } from './document-signing-complete-dialog';
+import { getOptionalEmailDialogProps } from './optional-signer-email';
 
 // DEV-21707: on a V1 signing page, a recipient created without an email is
 // offered an optional email at the end; everyone else gets the dialog as before.
@@ -18,8 +18,9 @@ describe('getOptionalEmailDialogProps', () => {
     });
   });
 
-  it('leaves the name editable when the recipient has neither name nor email', () => {
-    expect(getOptionalEmailDialogProps({ name: '', email: '' })).toMatchObject({
+  it('leaves the name editable, prefilled with the name typed on the page, when the recipient has neither', () => {
+    expect(getOptionalEmailDialogProps({ name: '', email: '' }, 'Typed Name')).toEqual({
+      recipientPayload: { name: 'Typed Name', email: '' },
       isEmailOptional: true,
       disableNameInput: false,
     });

@@ -82,23 +82,6 @@ const ZOptionalEmailRecipientFormSchema = z.object({
 
 type TDirectRecipientFormSchema = z.infer<typeof ZDirectRecipientFormSchema>;
 
-/**
- * DEV-21707: dialog props for a V1 signing page. A recipient created without
- * an email is offered an optional email field at the end; anyone else gets
- * the dialog exactly as before.
- */
-export const getOptionalEmailDialogProps = (recipient: Pick<Recipient, 'name' | 'email'>) => {
-  if (recipient.email) {
-    return {};
-  }
-
-  return {
-    recipientPayload: { name: recipient.name, email: '' },
-    isEmailOptional: true,
-    disableNameInput: recipient.name !== '',
-  };
-};
-
 export const DocumentSigningCompleteDialog = ({
   isSubmitting,
   documentTitle,
@@ -309,7 +292,13 @@ export const DocumentSigningCompleteDialog = ({
                       render={({ field }) => (
                         <FormItem className="flex-1">
                           <FormLabel>
-                            {isEmailOptional ? <Trans>Your Email (Optional)</Trans> : <Trans>Your Email</Trans>}
+                            {isEmailOptional ? (
+                              <Trans>
+                                Your Email <span className="text-muted-foreground">(Optional)</span>
+                              </Trans>
+                            ) : (
+                              <Trans>Your Email</Trans>
+                            )}
                           </FormLabel>
                           <FormControl>
                             <Input

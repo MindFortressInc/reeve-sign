@@ -73,7 +73,7 @@ describe.skipIf(!RUN_INTEGRATION)('signer with no email — real Postgres integr
     await prisma.$disconnect();
   });
 
-  /** Create (blank email allowed) and send, the way Reeve's link-only send does. */
+  /** Create (blank email allowed) and send link-only (distributionMethod NONE). */
   const createAndSend = async (recipient: { email: string; name: string; accessAuth?: ['TWO_FACTOR_AUTH'] }) => {
     const documentData = await prisma.documentData.create({
       data: { type: DocumentDataType.BYTES_64, data: EXAMPLE_PDF_BASE64, initialData: EXAMPLE_PDF_BASE64 },
@@ -221,6 +221,25 @@ describe.skipIf(!RUN_INTEGRATION)('signer with no email — real Postgres integr
     });
 
     expect(updateLog).toBeNull();
+  });
+
+  it('ignores an override email for a signer who already has one', async () => {
+    const email = `owner-of-link-${Date.now()}@test.documenso.com`;
+    const { envelope, signer } = await createAndSend({ email, name: 'Has Email' });
+
+    await signAllFields(signer);
+
+    await completeDocumentWithToken({
+      token: signer.token,
+      id: { type: 'envelopeId', id: envelope.id },
+      recipientOverride: { email: 'someone-else@example.com', name: 'Someone Else' },
+      ...REQUEST_METADATA,
+    });
+
+    const completed = await prisma.recipient.findUniqueOrThrow({ where: { id: signer.id } });
+
+    expect(completed.email).toBe(email);
+    expect(completed.name).toBe('Has Email');
   });
 
   it('still refuses to send to a blank-email signer who has access auth', async () => {
