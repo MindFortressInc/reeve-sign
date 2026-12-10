@@ -27,7 +27,7 @@ import {
   verifyTextCodePass,
 } from './text-code-pass';
 
-const SMS_AUTH = { accessAuth: ['SMS_CODE'], actionAuth: [] };
+const SMS_AUTH = { accessAuth: ['SMS_CODE' as const], actionAuth: [] };
 
 const recipientA = { id: 11, envelopeId: 'envelope_a', token: 'token-a', authOptions: SMS_AUTH };
 const recipientB = { id: 12, envelopeId: 'envelope_a', token: 'token-b', authOptions: SMS_AUTH };
