@@ -30,6 +30,7 @@ export default defineConfig({
       ...configDefaults.exclude,
       '**/server-only/field/finalize-field-file-upload.integration.test.ts',
       '**/server-only/document/conditional-visibility-consent.integration.test.ts',
+      '**/server-only/document/complete-document-blank-email.integration.test.ts',
       '**/server-only/template/create-document-from-direct-template.integration.test.ts',
       '**/server-only/template/create-document-from-direct-template.file-upload.integration.test.ts',
       '**/server-only/template/presign-direct-template-field-file-upload.integration.test.ts',

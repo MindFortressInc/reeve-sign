@@ -196,7 +196,10 @@ export const completeDocumentWithToken = async ({
     ).trim();
   }
 
-  // Only trim the email if it's been derived.
+  // Only trim the email if it's been derived. DEV-21707: a signer reached by
+  // text, Slack or a copied link may finish with no email at all; it stays ''.
+  // Recipients with auth requirements can't get here without one (send-document
+  // and the 2FA check above both refuse a blank email).
   if (!recipient.email) {
     recipientEmail = (
       recipientOverride?.email ||
@@ -205,12 +208,6 @@ export const completeDocumentWithToken = async ({
     )
       .trim()
       .toLowerCase();
-  }
-
-  if (!recipientEmail) {
-    throw new AppError(AppErrorCode.INVALID_BODY, {
-      message: 'Recipient email is required',
-    });
   }
 
   await prisma.$transaction(

@@ -23,6 +23,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE, DOCUMENT_EMAIL_TYPE } from '../../../types/doc
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../../types/webhook-payload';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { isRecipientEmailValidForSending } from '../../../utils/recipients';
 import { renderCustomEmailTemplate } from '../../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import type { JobRunIO } from '../../client/_internal/job';
@@ -86,6 +87,13 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
 
   if (!envelope.documentMeta) {
     io.logger.warn(`Envelope ${envelope.id} missing documentMeta`);
+    return;
+  }
+
+  // DEV-21707: a signer with no email (reached by text, Slack or a copied
+  // link) gets no email reminder, as the first signing email already skips them.
+  if (!isRecipientEmailValidForSending(recipient)) {
+    io.logger.info(`Recipient ${recipient.id} has no email address, skipping email reminder`);
     return;
   }
 

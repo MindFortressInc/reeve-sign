@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { type TRecipientAccessAuth, ZDocumentAccessAuthSchema } from '@documenso/lib/types/document-auth';
+import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { fieldsContainUnsignedRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { Button } from '@documenso/ui/primitives/button';
@@ -53,6 +54,12 @@ export type DocumentSigningCompleteDialogProps = {
   buttonSize?: 'sm' | 'lg';
   position?: 'start' | 'end' | 'center';
   disableNameInput?: boolean;
+  /**
+   * DEV-21707: a signer with no email (reached by text, Slack or a copied
+   * link) may leave the email blank. If they give one, it is saved on the
+   * recipient and the completed copy is emailed to it.
+   */
+  isEmailOptional?: boolean;
 };
 
 const ZNextSignerFormSchema = z.object({
@@ -68,7 +75,29 @@ const ZDirectRecipientFormSchema = z.object({
   email: zEmail('Invalid email address'),
 });
 
+const ZOptionalEmailRecipientFormSchema = z.object({
+  name: z.string(),
+  email: ZRecipientEmailSchema,
+});
+
 type TDirectRecipientFormSchema = z.infer<typeof ZDirectRecipientFormSchema>;
+
+/**
+ * DEV-21707: dialog props for a V1 signing page. A recipient created without
+ * an email is offered an optional email field at the end; anyone else gets
+ * the dialog exactly as before.
+ */
+export const getOptionalEmailDialogProps = (recipient: Pick<Recipient, 'name' | 'email'>) => {
+  if (recipient.email) {
+    return {};
+  }
+
+  return {
+    recipientPayload: { name: recipient.name, email: '' },
+    isEmailOptional: true,
+    disableNameInput: recipient.name !== '',
+  };
+};
 
 export const DocumentSigningCompleteDialog = ({
   isSubmitting,
@@ -84,6 +113,7 @@ export const DocumentSigningCompleteDialog = ({
   buttonSize = 'lg',
   position,
   disableNameInput = false,
+  isEmailOptional = false,
 }: DocumentSigningCompleteDialogProps) => {
   const { t } = useLingui();
 
@@ -105,7 +135,7 @@ export const DocumentSigningCompleteDialog = ({
   });
 
   const recipientForm = useForm<TDirectRecipientFormSchema>({
-    resolver: zodResolver(ZDirectRecipientFormSchema),
+    resolver: zodResolver(isEmailOptional ? ZOptionalEmailRecipientFormSchema : ZDirectRecipientFormSchema),
     values: {
       name: recipientPayload?.name ?? '',
       email: recipientPayload?.email ?? '',
@@ -279,7 +309,7 @@ export const DocumentSigningCompleteDialog = ({
                       render={({ field }) => (
                         <FormItem className="flex-1">
                           <FormLabel>
-                            <Trans>Your Email</Trans>
+                            {isEmailOptional ? <Trans>Your Email (Optional)</Trans> : <Trans>Your Email</Trans>}
                           </FormLabel>
                           <FormControl>
                             <Input
