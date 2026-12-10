@@ -275,7 +275,23 @@ const CompletedSigningPageView = ({ loaderData }: CompletedSigningPageViewProps)
                 </div>
               ))}
 
-            {match({ status: signingStatus, deletedAt: document.deletedAt })
+            {match({ status: signingStatus, deletedAt: document.deletedAt, hasEmail: Boolean(recipient.email) })
+              // DEV-21707: a signer with no email gets no emailed copy, so don't promise one.
+              .with({ status: 'COMPLETED', hasEmail: false }, () => (
+                <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
+                  <Trans>Everyone has signed! You can download the signed document below.</Trans>
+                </p>
+              ))
+              .with({ status: 'PROCESSING', hasEmail: false }, () => (
+                <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
+                  <Trans>All recipients have signed. The signed document can be downloaded here shortly.</Trans>
+                </p>
+              ))
+              .with({ deletedAt: null, hasEmail: false }, () => (
+                <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
+                  <Trans>Open this link again to download the signed document once everyone has signed.</Trans>
+                </p>
+              ))
               .with({ status: 'COMPLETED' }, () => (
                 <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
                   <Trans>Everyone has signed! You will receive an email copy of the signed document.</Trans>
