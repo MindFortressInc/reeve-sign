@@ -5,6 +5,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeForDirectTemplateSigning } from '@documenso/lib/server-only/envelope/get-envelope-for-direct-template-signing';
 import { getEnvelopeRequiredAccessData } from '@documenso/lib/server-only/envelope/get-envelope-required-access-data';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
+import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
 import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
@@ -90,6 +91,11 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   if (!recipient) {
     throw new Response('Not found', { status: 404 });
+  }
+
+  // DEV-21702: a text code set on the direct recipient itself is refused (no stored phone).
+  if (isTextCodeRequired({ documentAuthOptions: template.authOptions, recipient })) {
+    throw data({ type: 'embed-authentication-required', returnTo: `/embed/direct/${token}` }, { status: 401 });
   }
 
   const fields = template.fields.filter((field) => field.recipientId === directTemplateRecipientId);

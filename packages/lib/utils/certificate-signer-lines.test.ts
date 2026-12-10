@@ -73,6 +73,13 @@ describe('signing certificate lines per signer (DEV-21702)', () => {
     expect(lines({ email: '' })).toEqual({ reached: 'Link given by sender', verified: 'No verification' });
   });
 
+  it('an EMAIL channel with a blank address is not "Email"', () => {
+    expect(lines({ email: '', deliveryChannel: RecipientDeliveryChannel.EMAIL })).toEqual({
+      reached: 'Link given by sender',
+      verified: 'No verification',
+    });
+  });
+
   it('an explicit "no auth" override is no verification for a link-only signer', () => {
     expect(lines({ deliveryChannel: RecipientDeliveryChannel.LINK }, 'EXPLICIT_NONE').verified).toBe('No verification');
   });

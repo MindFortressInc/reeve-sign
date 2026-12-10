@@ -4,6 +4,7 @@ import { useOptionalSession } from '@documenso/lib/client-only/providers/session
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/branding/load-recipient-branding';
 import { getEnvelopeForDirectTemplateSigning } from '@documenso/lib/server-only/envelope/get-envelope-for-direct-template-signing';
+import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
 import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
@@ -65,7 +66,13 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
       .exhaustive(),
   );
 
-  if (!isAccessAuthValid) {
+  // DEV-21702: a text code set on the direct recipient itself is refused (no stored phone).
+  const isTextCodeRefused = isTextCodeRequired({
+    documentAuthOptions: template.authOptions,
+    recipient: directTemplateRecipient,
+  });
+
+  if (!isAccessAuthValid || isTextCodeRefused) {
     return {
       isAccessAuthValid: false as const,
     };

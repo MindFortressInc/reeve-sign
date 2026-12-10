@@ -39,6 +39,11 @@ type GetCertificateSignerLinesOptions = {
 export const getRecipientDeliveryChannel = (
   recipient: Pick<Recipient, 'email' | 'deliveryChannel'>,
 ): RecipientDeliveryChannel => {
+  // An EMAIL channel with no address (left blank at create) was not reached by email.
+  if (recipient.deliveryChannel === RecipientDeliveryChannel.EMAIL && !recipient.email.trim()) {
+    return RecipientDeliveryChannel.LINK;
+  }
+
   if (recipient.deliveryChannel) {
     return recipient.deliveryChannel;
   }
