@@ -19,9 +19,24 @@ describe('recipient delivery facts', () => {
     expect(
       getRecipientDeliveryFactsError({ deliveryChannel: 'SLACK', deliveryDestination: '@jeremy (ClearDraft)' }),
     ).toBeNull();
-    expect(getRecipientDeliveryFactsError({ deliveryChannel: 'SLACK', deliveryDestination: '(555) 010-4321' })).toMatch(
-      /not a phone number/,
-    );
+    for (const ok of ['@jeremy', '@jeremy.k (ClearDraft)', '@jane_doe (Acme & Co)', '@zoë (Café 2026)']) {
+      expect(getRecipientDeliveryFactsError({ deliveryChannel: 'SLACK', deliveryDestination: ok })).toBeNull();
+    }
+
+    for (const bad of [
+      '(555) 010-4321',
+      '555/123/4567',
+      '+1 555 010 4321',
+      '@5550104321',
+      '@jane (555 010 4321)',
+      '@jane (５５５１２３４５６７)',
+      'jane',
+      '@jane <script>',
+    ]) {
+      expect(getRecipientDeliveryFactsError({ deliveryChannel: 'SLACK', deliveryDestination: bad })).toMatch(
+        /not a phone number/,
+      );
+    }
   });
 
   it('refuses a destination on email and link-only recipients, and allows none anywhere', () => {
