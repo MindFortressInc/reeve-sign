@@ -60,6 +60,10 @@ test('[DEV-21707]: a signer with no email skips the optional email and the docum
   await page.getByRole('button', { name: 'Sign' }).click();
   await page.waitForURL(`/sign/${recipient.token}/complete`);
 
+  // No email was given, so the page must not promise an emailed copy.
+  await expect(page.getByText(/download the signed document below|can be downloaded here shortly/)).toBeVisible();
+  await expect(page.getByText(/email copy/)).toHaveCount(0);
+
   await expect(async () => {
     const envelope = await prisma.envelope.findUniqueOrThrow({
       where: { id: document.id },
