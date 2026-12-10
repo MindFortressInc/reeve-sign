@@ -63,7 +63,7 @@ export const isRecipientAuthorized = async ({
     recipientAuth: recipient.authOptions,
   });
 
-  const authMethods: TDocumentAuth[] = match(type)
+  let authMethods: TDocumentAuth[] = match(type)
     .with('ACCESS', () => derivedRecipientAccessAuth)
     .with('ACCESS_2FA', () => derivedRecipientAccessAuth)
     .with('ACTION', () => derivedRecipientActionAuth)
@@ -74,10 +74,19 @@ export const isRecipientAuthorized = async ({
     return true;
   }
 
-  // DEV-21702: a text-code recipient is authorized only by the HttpOnly pass the
-  // confirm step set on this browser, never by anything the client sends.
+  // DEV-21702: the text code is proven only by the HttpOnly pass the confirm step
+  // set on this browser, never by anything the client sends. Any other access
+  // method configured with it (e.g. the 2FA email) is still checked below.
   if (type !== 'ACTION' && authMethods.includes(DocumentAuth.SMS_CODE)) {
-    return hasTextCodePass(recipient);
+    if (!hasTextCodePass(recipient)) {
+      return false;
+    }
+
+    authMethods = authMethods.filter((method) => method !== DocumentAuth.SMS_CODE);
+
+    if (authMethods.length === 0) {
+      return true;
+    }
   }
 
   // Early true return for ACCESS auth if all methods are 2FA since validation happens in ACCESS_2FA.

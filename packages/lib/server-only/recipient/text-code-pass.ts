@@ -2,9 +2,13 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { prisma } from '@documenso/prisma';
 import type { Envelope, Recipient } from '@prisma/client';
+import { RecipientDeliveryChannel } from '@prisma/client';
 import { tryGetContext } from 'hono/context-storage';
+import { generateCookie } from 'hono/cookie';
+import { parse } from 'hono/utils/cookie';
 import { z } from 'zod';
 
+import { useSecureCookies } from '../../constants/auth';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DocumentAuth } from '../../types/document-auth';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
@@ -99,25 +103,13 @@ export const verifyTextCodePass = (
   }
 };
 
-/** Reads one cookie value from a raw Cookie header. */
+/** Reads one cookie value from a raw Cookie header (Hono's own parser). */
 export const readCookie = (cookieHeader: string | null | undefined, name: string): string | null => {
   if (!cookieHeader) {
     return null;
   }
 
-  for (const part of cookieHeader.split(';')) {
-    const separator = part.indexOf('=');
-
-    if (separator === -1) {
-      continue;
-    }
-
-    if (part.slice(0, separator).trim() === name) {
-      return part.slice(separator + 1).trim();
-    }
-  }
-
-  return null;
+  return parse(cookieHeader, name)[name] ?? null;
 };
 
 /**
@@ -129,18 +121,19 @@ const getRequestCookieHeader = (): string | null => {
   return tryGetContext()?.req.header('cookie') ?? null;
 };
 
+/**
+ * SameSite=Lax on purpose: the pass only has to ride same-site requests from the
+ * signing page. Embeds (cross-site iframes) therefore never carry it, so a
+ * text-code recipient cannot sign inside an embed; that path fails closed.
+ */
 export const buildTextCodePassCookie = (recipient: TextCodeRecipient, pass: string) => {
-  const isSecure = (env('NEXT_PUBLIC_WEBAPP_URL') ?? '').startsWith('https://');
-  const maxAge = Math.floor(TEXT_CODE_PASS_TTL_MS / 1000);
-
-  return [
-    `${getTextCodePassCookieName(recipient.id)}=${pass}`,
-    'Path=/',
-    `Max-Age=${maxAge}`,
-    'HttpOnly',
-    'SameSite=Lax',
-    ...(isSecure ? ['Secure'] : []),
-  ].join('; ');
+  return generateCookie(getTextCodePassCookieName(recipient.id), pass, {
+    path: '/',
+    maxAge: Math.floor(TEXT_CODE_PASS_TTL_MS / 1000),
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: useSecureCookies,
+  });
 };
 
 type TextCodeRequirementOptions = {
@@ -160,6 +153,26 @@ export const isTextCodeRequired = ({ documentAuthOptions, recipient }: TextCodeR
 /** Whether the current request carries a valid pass for this recipient. */
 export const hasTextCodePass = (recipient: TextCodeRecipient, cookieHeader = getRequestCookieHeader()) => {
   return verifyTextCodePass(readCookie(cookieHeader, getTextCodePassCookieName(recipient.id)), recipient);
+};
+
+/**
+ * What the signing and completion pages need to show the code step, or null
+ * when this request needs none (no text code, or this browser holds the pass).
+ * The destination is shown only when it is a masked phone.
+ */
+export const getTextCodePrompt = ({
+  documentAuthOptions,
+  recipient,
+}: TextCodeRequirementOptions & {
+  recipient: TextCodeRecipient & Pick<Recipient, 'authOptions' | 'deliveryChannel' | 'deliveryDestination'>;
+}) => {
+  if (!isTextCodeRequired({ documentAuthOptions, recipient }) || hasTextCodePass(recipient)) {
+    return null;
+  }
+
+  return {
+    destination: recipient.deliveryChannel === RecipientDeliveryChannel.SMS ? recipient.deliveryDestination : null,
+  };
 };
 
 export const TEXT_CODE_REQUIRED_MESSAGE = 'Enter the code we texted you to open this document.';

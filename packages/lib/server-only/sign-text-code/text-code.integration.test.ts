@@ -297,6 +297,25 @@ describe.skipIf(!RUN_INTEGRATION)('text-code signer — real Postgres integratio
     ).toBe(true);
   });
 
+  it('after signing, a new browser re-verifies with a fresh code to reach the signed copy', async () => {
+    const { envelope, recipients } = await createAndSend([{ name: 'Phone Signer', accessAuth: ['SMS_CODE'] }]);
+    const [signer] = recipients;
+
+    asBrowser(await passCookieFor(signer.token));
+    await signFieldWithToken({ token: signer.token, fieldId: signer.fields[0].id, value: 'Phone Signer' });
+    await completeDocumentWithToken({
+      token: signer.token,
+      id: { type: 'envelopeId', id: envelope.id },
+      ...REQUEST_METADATA,
+    });
+
+    asBrowser(null);
+    await expect(hasTextCodeAccessByToken({ token: signer.token })).resolves.toBe(false);
+
+    asBrowser(await passCookieFor(signer.token));
+    await expect(hasTextCodeAccessByToken({ token: signer.token })).resolves.toBe(true);
+  });
+
   it("recipient A's confirmed code does not open recipient B's link", async () => {
     const { recipients } = await createAndSend([
       { name: 'Signer A', accessAuth: ['SMS_CODE'], deliveryDestination: '•••• 1111' },

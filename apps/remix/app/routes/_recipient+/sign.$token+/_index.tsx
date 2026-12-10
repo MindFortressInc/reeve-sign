@@ -15,7 +15,7 @@ import { getNextPendingRecipient } from '@documenso/lib/server-only/recipient/ge
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { getRecipientSignatures } from '@documenso/lib/server-only/recipient/get-recipient-signatures';
 import { getRecipientsForAssistant } from '@documenso/lib/server-only/recipient/get-recipients-for-assistant';
-import { hasTextCodePass } from '@documenso/lib/server-only/recipient/text-code-pass';
+import { getTextCodePrompt, hasTextCodePass } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTeamSettings } from '@documenso/lib/server-only/team/get-team-settings';
 import { getUserByEmail } from '@documenso/lib/server-only/user/get-user-by-email';
 import { DocumentAccessAuth, RecipientAccessAuth } from '@documenso/lib/types/document-auth';
@@ -118,13 +118,15 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
   let recipientHasAccount: boolean | null = null;
 
   if (!isAccessAuthValid) {
-    // DEV-21702: a text-code signer gets the code prompt, not a login wall.
-    if (derivedRecipientAccessAuth.includes(RecipientAccessAuth.SMS_CODE)) {
+    // DEV-21702: a text-code signer without the pass gets the code prompt, not a login wall.
+    const textCode = getTextCodePrompt({ documentAuthOptions: document.authOptions, recipient });
+
+    if (textCode) {
       return {
         isDocumentAccessValid: false,
         recipientEmail: recipient.email,
         recipientHasAccount,
-        textCode: { destination: recipient.deliveryDestination },
+        textCode,
       } as const;
     }
 

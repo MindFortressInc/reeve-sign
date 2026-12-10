@@ -2,7 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
-import { isTextCodeRequired } from '../recipient/text-code-pass';
+import { getTextCodePrompt } from '../recipient/text-code-pass';
 
 export const getEnvelopeRequiredAccessData = async ({ token }: { token: string }) => {
   const envelope = await prisma.envelope.findFirst({
@@ -42,11 +42,13 @@ export const getEnvelopeRequiredAccessData = async ({ token }: { token: string }
 
   // DEV-21702: a text-code signer is shown the code prompt with the masked phone
   // Reeve recorded at create, never a login wall.
-  if (isTextCodeRequired({ documentAuthOptions: envelope.authOptions, recipient })) {
+  const textCode = getTextCodePrompt({ documentAuthOptions: envelope.authOptions, recipient });
+
+  if (textCode) {
     return {
       recipientEmail: recipient.email,
       recipientHasAccount: null,
-      textCode: { destination: recipient.deliveryDestination },
+      textCode,
     } as const;
   }
 

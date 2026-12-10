@@ -11,6 +11,8 @@ vi.mock('@documenso/prisma', () => ({
   prisma: { recipient: { findFirst: recipientFindFirstMock } },
 }));
 
+vi.mock('../../constants/auth', () => ({ useSecureCookies: true }));
+
 vi.mock('../../utils/env', () => ({
   env: (name: string) => ({ NEXTAUTH_SECRET: 'test-secret', NEXT_PUBLIC_WEBAPP_URL: 'https://sign.example.com' })[name],
 }));
@@ -87,7 +89,7 @@ describe('text-code pass (DEV-21702)', () => {
 
     expect(cookie).toContain(`reeve_text_code_11=${pass}`);
     expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('SameSite=Lax');
+    expect(cookie.toLowerCase()).toContain('samesite=lax');
     expect(cookie).toContain('Secure');
     expect(cookie).toContain('Path=/');
 

@@ -157,6 +157,15 @@ export const createEnvelope = async ({
     delegatedDocumentOwner,
   } = data;
 
+  // DEV-21702: refuse bad delivery facts (e.g. an unmasked phone) before any write.
+  for (const recipient of data.recipients ?? []) {
+    const deliveryFactsError = getRecipientDeliveryFactsError(recipient);
+
+    if (deliveryFactsError) {
+      throw new AppError(AppErrorCode.INVALID_BODY, { message: deliveryFactsError, userMessage: deliveryFactsError });
+    }
+  }
+
   const team = await prisma.team.findFirst({
     where: buildTeamWhereQuery({ teamId, userId }),
     include: {
@@ -406,12 +415,6 @@ export const createEnvelope = async ({
 
     await Promise.all(
       allRecipients.map(async (recipient) => {
-        const deliveryFactsError = getRecipientDeliveryFactsError(recipient);
-
-        if (deliveryFactsError) {
-          throw new AppError(AppErrorCode.INVALID_BODY, { message: deliveryFactsError });
-        }
-
         const recipientAuthOptions = createRecipientAuthOptions({
           accessAuth: recipient.accessAuth ?? [],
           actionAuth: recipient.actionAuth ?? [],

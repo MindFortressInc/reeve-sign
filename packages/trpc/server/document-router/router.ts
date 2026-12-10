@@ -1,6 +1,7 @@
 import { router } from '../trpc';
+import { accessAuthConfirmTextCodeRoute } from './access-auth-confirm-text-code';
 import { accessAuthRequest2FAEmailRoute } from './access-auth-request-2fa-email';
-import { accessAuthConfirmTextCodeRoute, accessAuthRequestTextCodeRoute } from './access-auth-text-code';
+import { accessAuthRequestTextCodeRoute } from './access-auth-request-text-code';
 import { createAttachmentRoute } from './attachment/create-attachment';
 import { deleteAttachmentRoute } from './attachment/delete-attachment';
 import { findAttachmentsRoute } from './attachment/find-attachments';

@@ -4,6 +4,7 @@ import { viewedDocument } from '@documenso/lib/server-only/document/viewed-docum
 import { getCompletedFieldsForToken } from '@documenso/lib/server-only/field/get-completed-fields-for-token';
 import { getFieldsForToken } from '@documenso/lib/server-only/field/get-fields-for-token';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 
 import { procedure } from '../trpc';
 import {
@@ -17,6 +18,9 @@ export const getMultiSignDocumentRoute = procedure
   .query(async ({ input, ctx: { metadata } }) => {
     try {
       const { token } = input;
+
+      // DEV-21702: a text-code signer's document needs the pass from the code step.
+      await assertTextCodeAccessByToken({ token });
 
       const [document, fields, recipient] = await Promise.all([
         getDocumentAndSenderByToken({

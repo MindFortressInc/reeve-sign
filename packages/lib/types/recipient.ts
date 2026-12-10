@@ -144,6 +144,9 @@ export const ZRecipientDeliveryDestinationSchema = z
 /** A masked phone: four dots, a space and the last four digits. Nothing else is accepted for SMS. */
 export const MASKED_PHONE_PATTERN = /^•••• \d{4}$/;
 
+/** Seven or more digits, allowing the separators people write phone numbers with. */
+const PHONE_LIKE_PATTERN = /\d(?:[\s().+-]*\d){6,}/;
+
 /**
  * Why a recipient's delivery facts are invalid, or null when they are fine.
  * The fork must never hold a full phone number, so an SMS destination is
@@ -169,7 +172,9 @@ export const getRecipientDeliveryFactsError = ({
   }
 
   if (deliveryChannel === RecipientDeliveryChannel.SLACK) {
-    return null;
+    return PHONE_LIKE_PATTERN.test(destination)
+      ? 'deliveryDestination for Slack must name the Slack user, like "@jane (Acme)", not a phone number.'
+      : null;
   }
 
   return 'deliveryDestination is only accepted for SMS and Slack recipients.';

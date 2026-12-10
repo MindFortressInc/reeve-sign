@@ -47,10 +47,15 @@ const getTextCodeRecipient = async (token: string) => {
     });
   }
 
-  if (recipient.envelope.status !== DocumentStatus.PENDING || recipient.signingStatus !== SigningStatus.NOT_SIGNED) {
+  // A signer who already signed may re-verify to open their signed copy from a
+  // new browser or after the pass expired; a rejected or cancelled one may not.
+  const isOpen =
+    recipient.envelope.status === DocumentStatus.PENDING || recipient.envelope.status === DocumentStatus.COMPLETED;
+
+  if (!isOpen || recipient.signingStatus === SigningStatus.REJECTED) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
-      message: 'This document is no longer waiting for your signature.',
-      userMessage: 'This document is no longer waiting for your signature.',
+      message: 'This document is no longer available.',
+      userMessage: 'This document is no longer available.',
     });
   }
 
