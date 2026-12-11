@@ -1,5 +1,6 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
+import { hasTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { prisma } from '@documenso/prisma';
 import { sValidator } from '@hono/standard-validator';
 import type { Prisma } from '@prisma/client';
@@ -37,6 +38,11 @@ route.get(
       !token.startsWith('qr_') &&
       !(await canViewCompletedLinkByToken({ token, sessionUser: (await getOptionalSession(c)).user }))
     ) {
+      return c.json({ error: 'Not found' }, 404);
+    }
+
+    // DEV-21702: a text-code signer's bytes need the pass from the code step.
+    if (!token.startsWith('qr_') && !(await hasTextCodeAccessByToken({ token }))) {
       return c.json({ error: 'Not found' }, 404);
     }
 

@@ -12,7 +12,8 @@ import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organis
 import { getIsRecipientsTurnToSign } from '@documenso/lib/server-only/recipient/get-is-recipient-turn';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { getRecipientsForAssistant } from '@documenso/lib/server-only/recipient/get-recipients-for-assistant';
-import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
+import { hasTextCodePass, isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
+import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { isRecipientExpired } from '@documenso/lib/utils/recipients';
@@ -97,10 +98,16 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
     match(accesssAuth)
       .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true) // Allow without account requirement
+      .with(DocumentAuth.SMS_CODE, () => hasTextCodePass(recipient)) // DEV-21702
       .exhaustive(),
   );
 
-  if (!isAccessAuthValid) {
+  // DEV-21702: the list above is the document's global auth only; a recipient's
+  // own text code is checked here. Embeds never carry the pass, so this refuses.
+  const isTextCodeMissing =
+    isTextCodeRequired({ documentAuthOptions: document.authOptions, recipient }) && !hasTextCodePass(recipient);
+
+  if (!isAccessAuthValid || isTextCodeMissing) {
     throw data(
       {
         type: 'embed-authentication-required',
@@ -250,6 +257,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
     match(accesssAuth)
       .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true)
+      .with(DocumentAuth.SMS_CODE, () => true) // DEV-21702: enforced by getEnvelopeForRecipientSigning above
       .exhaustive(),
   );
 

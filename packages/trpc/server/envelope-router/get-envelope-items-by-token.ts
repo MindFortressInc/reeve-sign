@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getOrganisationTemplateWhereInput } from '@documenso/lib/server-only/template/get-organisation-template-by-id';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
@@ -52,6 +53,9 @@ export const getEnvelopeItemsByTokenRoute = maybeAuthenticatedProcedure
         message: 'Envelope could not be found',
       });
     }
+
+    // DEV-21702: a text-code signer's document bytes need the pass from the code step.
+    await assertTextCodeAccessByToken({ token: access.token });
 
     const { envelopeItems: data } = await handleGetEnvelopeItemsByToken({
       envelopeId,

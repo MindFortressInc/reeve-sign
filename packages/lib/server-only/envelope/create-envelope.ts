@@ -9,7 +9,7 @@ import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-reques
 import { nanoid, prefixedId } from '@documenso/lib/universal/id';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
-import type { DocumentMeta, DocumentVisibility, TemplateType } from '@prisma/client';
+import type { DocumentMeta, DocumentVisibility, RecipientDeliveryChannel, TemplateType } from '@prisma/client';
 import {
   DocumentSource,
   EnvelopeType,
@@ -29,6 +29,7 @@ import type {
 import type { TDocumentFormValues } from '../../types/document-form-values';
 import type { TEnvelopeAttachmentType } from '../../types/envelope-attachment';
 import type { TFieldAndMeta } from '../../types/field-meta';
+import { getRecipientDeliveryFactsError } from '../../types/recipient';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { getFileServerSide } from '../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../universal/upload/put-file.server';
@@ -55,6 +56,9 @@ type CreateEnvelopeRecipientOptions = {
   signingOrder?: number;
   accessAuth?: TRecipientAccessAuthTypes[];
   actionAuth?: TRecipientActionAuthTypes[];
+  /** DEV-21702: how Reeve delivers the link; masked destination only. */
+  deliveryChannel?: RecipientDeliveryChannel;
+  deliveryDestination?: string;
   fields?: CreateEnvelopeRecipientFieldOptions[];
 };
 
@@ -152,6 +156,15 @@ export const createEnvelope = async ({
     visibility: visibilityOverride,
     delegatedDocumentOwner,
   } = data;
+
+  // DEV-21702: refuse bad delivery facts (e.g. an unmasked phone) before any write.
+  for (const recipient of data.recipients ?? []) {
+    const deliveryFactsError = getRecipientDeliveryFactsError(recipient);
+
+    if (deliveryFactsError) {
+      throw new AppError(AppErrorCode.INVALID_BODY, { message: deliveryFactsError, userMessage: deliveryFactsError });
+    }
+  }
 
   const team = await prisma.team.findFirst({
     where: buildTeamWhereQuery({ teamId, userId }),
@@ -450,6 +463,8 @@ export const createEnvelope = async ({
             sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
             signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
             authOptions: recipientAuthOptions,
+            deliveryChannel: recipient.deliveryChannel,
+            deliveryDestination: recipient.deliveryDestination?.trim() || null,
             fields: {
               createMany: {
                 data: recipientFieldsToCreate,

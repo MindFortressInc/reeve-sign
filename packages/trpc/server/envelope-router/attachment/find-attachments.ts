@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { findAttachmentsByEnvelopeId } from '@documenso/lib/server-only/envelope-attachment/find-attachments-by-envelope-id';
 import { findAttachmentsByToken } from '@documenso/lib/server-only/envelope-attachment/find-attachments-by-token';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 
 import { maybeAuthenticatedProcedure } from '../../trpc';
 import {
@@ -21,6 +22,9 @@ export const findAttachmentsRoute = maybeAuthenticatedProcedure
     });
 
     if (token) {
+      // DEV-21702: attachments are document content too.
+      await assertTextCodeAccessByToken({ token });
+
       const data = await findAttachmentsByToken({ envelopeId, token });
 
       return {

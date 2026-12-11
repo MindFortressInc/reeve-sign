@@ -12,12 +12,13 @@ import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { validateTwoFactorTokenFromEmail } from '../2fa/email/validate-2fa-token-from-email';
 import { verifyTwoFactorAuthenticationToken } from '../2fa/verify-2fa-token';
 import { verifyPassword } from '../2fa/verify-password';
+import { hasTextCodePass } from '../recipient/text-code-pass';
 
 type IsRecipientAuthorizedOptions = {
   // !: Probably find a better name than 'ACCESS_2FA' if requirements change.
   type: 'ACCESS' | 'ACCESS_2FA' | 'ACTION';
   documentAuthOptions: Envelope['authOptions'];
-  recipient: Pick<Recipient, 'authOptions' | 'email' | 'envelopeId'>;
+  recipient: Pick<Recipient, 'authOptions' | 'email' | 'envelopeId' | 'id' | 'token'>;
 
   /**
    * The ID of the user who initiated the request.
@@ -62,7 +63,7 @@ export const isRecipientAuthorized = async ({
     recipientAuth: recipient.authOptions,
   });
 
-  const authMethods: TDocumentAuth[] = match(type)
+  let authMethods: TDocumentAuth[] = match(type)
     .with('ACCESS', () => derivedRecipientAccessAuth)
     .with('ACCESS_2FA', () => derivedRecipientAccessAuth)
     .with('ACTION', () => derivedRecipientActionAuth)
@@ -71,6 +72,21 @@ export const isRecipientAuthorized = async ({
   // Early true return when auth is not required.
   if (authMethods.length === 0 || authMethods.some((method) => method === DocumentAuth.EXPLICIT_NONE)) {
     return true;
+  }
+
+  // DEV-21702: the text code is proven only by the HttpOnly pass the confirm step
+  // set on this browser, never by anything the client sends. Any other access
+  // method configured with it (e.g. the 2FA email) is still checked below.
+  if (type !== 'ACTION' && authMethods.includes(DocumentAuth.SMS_CODE)) {
+    if (!hasTextCodePass(recipient)) {
+      return false;
+    }
+
+    authMethods = authMethods.filter((method) => method !== DocumentAuth.SMS_CODE);
+
+    if (authMethods.length === 0) {
+      return true;
+    }
   }
 
   // Early true return for ACCESS auth if all methods are 2FA since validation happens in ACCESS_2FA.
@@ -173,6 +189,9 @@ export const isRecipientAuthorized = async ({
     })
     .with({ type: DocumentAuth.EXPLICIT_NONE }, () => {
       return true;
+    })
+    .with({ type: DocumentAuth.SMS_CODE }, () => {
+      return hasTextCodePass(recipient);
     })
     .exhaustive();
 };

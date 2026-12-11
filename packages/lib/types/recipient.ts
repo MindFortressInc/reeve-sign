@@ -1,6 +1,7 @@
 import { RecipientSchema } from '@documenso/prisma/generated/zod/modelSchema/RecipientSchema';
 import { TeamSchema } from '@documenso/prisma/generated/zod/modelSchema/TeamSchema';
 import { UserSchema } from '@documenso/prisma/generated/zod/modelSchema/UserSchema';
+import { RecipientDeliveryChannel } from '@prisma/client';
 import { z } from 'zod';
 
 import { zEmail } from '../utils/zod';
@@ -125,3 +126,63 @@ export type TEnvelopeRecipientLite = z.infer<typeof ZEnvelopeRecipientLiteSchema
 export type TEnvelopeRecipientMany = z.infer<typeof ZEnvelopeRecipientManySchema>;
 
 export const ZRecipientEmailSchema = z.union([z.literal(''), zEmail('Invalid email').trim().toLowerCase().max(254)]);
+
+/**
+ * DEV-21702: how Reeve delivered the signing link, recorded on the recipient
+ * at create so the certificate never needs a network call to say it.
+ */
+export const ZRecipientDeliveryChannelSchema = z
+  .nativeEnum(RecipientDeliveryChannel)
+  .describe('How the signing link reaches this recipient. Shown on the signing certificate.');
+
+export const ZRecipientDeliveryDestinationSchema = z
+  .string()
+  .trim()
+  .max(255)
+  .describe('Masked destination for the certificate: "•••• 4321" for SMS, "@user (workspace)" for Slack.');
+
+/** A masked phone: four dots, a space and the last four digits. Nothing else is accepted for SMS. */
+export const MASKED_PHONE_PATTERN = /^•••• \d{4}$/;
+
+/**
+ * A Slack destination: "@handle" and an optional "(workspace)". The handle needs
+ * a letter, and the whole value may hold at most 6 digits of any script, so a
+ * phone number never fits.
+ */
+const SLACK_DESTINATION_PATTERN = /^@(?=\S*\p{L})[\p{L}\p{N}._-]{1,80}(?: \([\p{L}\p{N} .,&'_-]{1,120}\))?$/u;
+
+const isSlackDestination = (destination: string) =>
+  SLACK_DESTINATION_PATTERN.test(destination) && (destination.match(/\p{N}/gu) ?? []).length < 7;
+
+/**
+ * Why a recipient's delivery facts are invalid, or null when they are fine.
+ * The fork must never hold a full phone number, so an SMS destination is
+ * accepted only in its masked form, and email or link-only recipients carry none.
+ */
+export const getRecipientDeliveryFactsError = ({
+  deliveryChannel,
+  deliveryDestination,
+}: {
+  deliveryChannel?: RecipientDeliveryChannel | null;
+  deliveryDestination?: string | null;
+}): string | null => {
+  const destination = deliveryDestination?.trim() || null;
+
+  if (!destination) {
+    return null;
+  }
+
+  if (deliveryChannel === RecipientDeliveryChannel.SMS) {
+    return MASKED_PHONE_PATTERN.test(destination)
+      ? null
+      : 'deliveryDestination for SMS must be a masked phone like "•••• 4321".';
+  }
+
+  if (deliveryChannel === RecipientDeliveryChannel.SLACK) {
+    return isSlackDestination(destination)
+      ? null
+      : 'deliveryDestination for Slack must name the Slack user, like "@jane (Acme)", not a phone number.';
+  }
+
+  return 'deliveryDestination is only accepted for SMS and Slack recipients.';
+};

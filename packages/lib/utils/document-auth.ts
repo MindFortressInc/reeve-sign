@@ -45,6 +45,16 @@ export const extractDocumentAuthMethods = ({ documentAuth, recipientAuth }: Extr
 };
 
 /**
+ * Whether a recipient's auth needs an email to work. Every method does except
+ * DEV-21702's text code, which reaches the phone Reeve stored for them.
+ */
+export const isRecipientEmailRequiredForAuth = (options: ExtractDocumentAuthMethodsOptions) => {
+  const { derivedRecipientAccessAuth, recipientActionAuthRequired } = extractDocumentAuthMethods(options);
+
+  return recipientActionAuthRequired || derivedRecipientAccessAuth.some((method) => method !== DocumentAuth.SMS_CODE);
+};
+
+/**
  * Create document auth options in a type safe way.
  */
 export const createDocumentAuthOptions = (options: TDocumentAuthOptions): TDocumentAuthOptions => {

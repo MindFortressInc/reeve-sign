@@ -1,14 +1,12 @@
 import { PDF } from '@libpdf/core';
 import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
 import type { DocumentMeta, Envelope, Field, Recipient, Signature } from '@prisma/client';
 import { FieldType } from '@prisma/client';
 import { prop, sortBy } from 'remeda';
-import { match } from 'ts-pattern';
 
 import { ZSupportedLanguageCodeSchema } from '../../constants/i18n';
 import type { TDocumentAuditLog, TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
-import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { getCertificateSignerLines } from '../../utils/certificate-signer-lines';
 import { getTranslations } from '../../utils/i18n';
 import { getDocumentCertificateAuditLogs } from '../document/get-document-certificate-audit-logs';
 import { getOrganisationClaimByTeamId } from '../organisation/get-organisation-claims';
@@ -94,11 +92,6 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         'DOCUMENT_RECIPIENT_REJECTED'
       ].find((log) => log.type === 'DOCUMENT_RECIPIENT_REJECTED' && log.data.recipientId === recipientId);
 
-      const extractedAuthMethods = extractDocumentAuthMethods({
-        documentAuth: envelope.authOptions,
-        recipientAuth: recipient.authOptions,
-      });
-
       const insertedAuditLogsWithFieldAuth = sortBy(
         auditLogs.DOCUMENT_FIELD_INSERTED.filter(
           (log) => log.data.recipientId === recipient.id && log.data.fieldSecurity,
@@ -106,26 +99,14 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         [prop('createdAt'), 'desc'],
       );
 
-      const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
-
-      let authLevel = match(actionAuthMethod)
-        .with('ACCOUNT', () => i18n._(msg`Account Re-Authentication`))
-        .with('TWO_FACTOR_AUTH', () => i18n._(msg`Two-Factor Re-Authentication`))
-        .with('PASSWORD', () => i18n._(msg`Password Re-Authentication`))
-        .with('PASSKEY', () => i18n._(msg`Passkey Re-Authentication`))
-        .with('EXPLICIT_NONE', () => i18n._(msg`Email`))
-        .with(undefined, () => null)
-        .exhaustive();
-
-      if (!authLevel) {
-        const accessAuthMethod = extractedAuthMethods.derivedRecipientAccessAuth.at(0);
-
-        authLevel = match(accessAuthMethod)
-          .with('ACCOUNT', () => i18n._(msg`Account Authentication`))
-          .with('TWO_FACTOR_AUTH', () => i18n._(msg`Two-Factor Authentication`))
-          .with(undefined, () => i18n._(msg`Email`))
-          .exhaustive();
-      }
+      // DEV-21702: "Reached:" and "Verified:" replace the bare email and the
+      // auth level that defaulted to "Email" for every signer.
+      const { reached, verified } = getCertificateSignerLines({
+        recipient,
+        documentAuthOptions: envelope.authOptions,
+        actionAuthMethod: insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type,
+        translate: (descriptor) => i18n._(descriptor),
+      });
 
       return {
         id: recipient.id,
@@ -135,7 +116,8 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         signingStatus: recipient.signingStatus,
         signatureField,
         rejectionReason: recipient.rejectionReason,
-        authLevel,
+        reached,
+        verified,
         logs: {
           emailed: emailSent ?? null,
           sent: documentSent ?? null,

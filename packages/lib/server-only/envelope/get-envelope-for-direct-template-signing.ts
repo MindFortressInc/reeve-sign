@@ -1,11 +1,11 @@
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType } from '@prisma/client';
 import { match } from 'ts-pattern';
-
 import { AppError, AppErrorCode } from '../../errors/app-error';
-import { DocumentAccessAuth, type TDocumentAuthMethods } from '../../types/document-auth';
+import { DocumentAccessAuth, DocumentAuth, type TDocumentAuthMethods } from '../../types/document-auth';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { extractFieldAutoInsertValues } from '../document/send-document';
+import { isTextCodeRequired } from '../recipient/text-code-pass';
 import { getTeamSettings } from '../team/get-team-settings';
 import type { EnvelopeForSigningResponse } from './get-envelope-for-recipient-signing';
 import { ZEnvelopeForSigningResponse } from './get-envelope-for-recipient-signing';
@@ -107,6 +107,13 @@ export const getEnvelopeForDirectTemplateSigning = async ({
   //   authOptions: accessAuth,
   // });
 
+  // DEV-21702: a text code on the direct recipient itself is refused (no stored phone).
+  if (isTextCodeRequired({ documentAuthOptions: envelope.authOptions, recipient })) {
+    throw new AppError(AppErrorCode.UNAUTHORIZED, {
+      message: 'A text code cannot be required on a direct link: there is no stored phone to text.',
+    });
+  }
+
   const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
     documentAuth: envelope.authOptions,
   });
@@ -116,6 +123,7 @@ export const getEnvelopeForDirectTemplateSigning = async ({
     match(auth)
       .with(DocumentAccessAuth.ACCOUNT, () => Boolean(userId))
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true)
+      .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
       .exhaustive(),
   );
 

@@ -9,6 +9,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
+import { assertTextCodeAccess } from '../recipient/text-code-pass';
 
 export type RejectDocumentWithTokenOptions = {
   token: string;
@@ -44,6 +45,9 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
   }
 
   assertRecipientNotExpired(recipient);
+
+  // DEV-21702: a forwarded link must not reject on the signer's behalf either.
+  assertTextCodeAccess({ documentAuthOptions: envelope.authOptions, recipient });
 
   // Update the recipient status to rejected
   const [updatedRecipient] = await prisma.$transaction([

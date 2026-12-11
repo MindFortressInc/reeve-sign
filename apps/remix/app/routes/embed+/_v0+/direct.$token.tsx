@@ -5,8 +5,9 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeForDirectTemplateSigning } from '@documenso/lib/server-only/envelope/get-envelope-for-direct-template-signing';
 import { getEnvelopeRequiredAccessData } from '@documenso/lib/server-only/envelope/get-envelope-required-access-data';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
+import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
-import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
+import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { data } from 'react-router';
@@ -68,6 +69,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
     match(auth)
       .with(DocumentAccessAuth.ACCOUNT, () => !!user)
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct links
+      .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
       .exhaustive(),
   );
 
@@ -89,6 +91,11 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   if (!recipient) {
     throw new Response('Not found', { status: 404 });
+  }
+
+  // DEV-21702: a text code set on the direct recipient itself is refused (no stored phone).
+  if (isTextCodeRequired({ documentAuthOptions: template.authOptions, recipient })) {
+    throw data({ type: 'embed-authentication-required', returnTo: `/embed/direct/${token}` }, { status: 401 });
   }
 
   const fields = template.fields.filter((field) => field.recipientId === directTemplateRecipientId);
@@ -178,6 +185,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
     match(accesssAuth)
       .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct links
+      .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
       .exhaustive(),
   );
 
