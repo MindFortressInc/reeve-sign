@@ -247,8 +247,15 @@ const renderColumnOne = (options: RenderColumnOptions) => {
     columnGroup.add(nameText);
   }
 
+  // The group's bottom edge: its rect's y is non-zero when there is no name line.
+  const bottom = () => {
+    const rect = columnGroup.getClientRect();
+
+    return rect.y + rect.height;
+  };
+
   const roleText = new Konva.Text({
-    y: columnGroup.getClientRect().height + textSectionPadding,
+    y: bottom() + textSectionPadding,
     text: i18n._(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName),
     fontSize: textSm,
     ...textFontStyling,
@@ -258,7 +265,7 @@ const renderColumnOne = (options: RenderColumnOptions) => {
   const addLabelledLine = (label: string, value: string) => {
     columnGroup.add(
       new Konva.Text({
-        y: columnGroup.getClientRect().height + textSectionPadding,
+        y: bottom() + textSectionPadding,
         text: `${label}:`,
         fontSize: textSm,
         fontStyle: fontMedium,
@@ -268,7 +275,7 @@ const renderColumnOne = (options: RenderColumnOptions) => {
 
     columnGroup.add(
       new Konva.Text({
-        y: columnGroup.getClientRect().height,
+        y: bottom(),
         text: value,
         fontSize: textSm,
         ...textFontStyling,

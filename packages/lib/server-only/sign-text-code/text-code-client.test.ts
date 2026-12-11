@@ -107,6 +107,14 @@ describe('fork → reeve-services text-code lane (DEV-21702)', () => {
     });
   });
 
+  it('a 200 whose body does not parse is "unavailable", never a wrong code', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('not json', { status: 200 }));
+
+    await expect(confirmTextCode({ ...target, code: CODE })).rejects.toMatchObject({
+      userMessage: TEXT_CODE_MESSAGES.unavailable,
+    });
+  });
+
   it('start with no phone on file says so', async () => {
     respond(404, { error: { code: 'text_code_no_phone' } });
 

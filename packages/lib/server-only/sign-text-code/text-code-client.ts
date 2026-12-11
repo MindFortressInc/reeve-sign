@@ -94,7 +94,15 @@ const post = async (path: string, target: TextCodeTarget, extra: Record<string, 
   }
 
   if (response.status === 200) {
-    return payload as Record<string, unknown> | null;
+    // A 200 whose body never arrived or did not parse is a service failure,
+    // never a wrong code.
+    if (!payload || typeof payload !== 'object') {
+      logger.error({ ...logContext, outcome: 'unreadable_body' });
+
+      throw unavailable();
+    }
+
+    return payload as Record<string, unknown>;
   }
 
   const errorCode = (payload as ErrorBody | null)?.error?.code;
@@ -110,7 +118,7 @@ const post = async (path: string, target: TextCodeTarget, extra: Record<string, 
 export const startTextCode = async (target: TextCodeTarget): Promise<{ expiresInSeconds: number | null }> => {
   const payload = await post(TEXT_CODE_START_PATH, target);
 
-  if (payload?.sent !== true) {
+  if (payload.sent !== true) {
     throw unavailable();
   }
 
@@ -125,7 +133,7 @@ export const confirmTextCode = async (target: TextCodeTarget & { code: string })
 
   const payload = await post(TEXT_CODE_CONFIRM_PATH, rest, { code });
 
-  if (payload?.verified !== true) {
+  if (payload.verified !== true) {
     throw fail(AppErrorCode.TWO_FACTOR_AUTH_FAILED, TEXT_CODE_MESSAGES.invalid, 401);
   }
 };
