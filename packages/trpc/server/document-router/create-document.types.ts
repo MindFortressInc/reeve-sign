@@ -11,6 +11,7 @@ import {
   ZFieldWidthSchema,
 } from '@documenso/lib/types/field';
 import { ZFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
+import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { z } from 'zod';
 import { zfd } from 'zod-form-data';
 
@@ -46,6 +47,9 @@ export const ZCreateDocumentPayloadSchema = z.object({
   recipients: z
     .array(
       ZCreateRecipientSchema.extend({
+        // DEV-21707: a signer reached by text, Slack or a copied link has no
+        // email; blank is stored as '' (as `set-envelope-recipients` allows).
+        email: ZRecipientEmailSchema,
         fields: ZFieldAndMetaSchema.and(
           z.object({
             pageNumber: ZFieldPageNumberSchema,

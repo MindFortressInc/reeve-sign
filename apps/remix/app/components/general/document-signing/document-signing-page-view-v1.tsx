@@ -45,10 +45,12 @@ import { DocumentSigningRejectDialog } from '~/components/general/document-signi
 import { DocumentSigningSignatureField } from '~/components/general/document-signing/document-signing-signature-field';
 import { DocumentSigningTextField } from '~/components/general/document-signing/document-signing-text-field';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
+import { getOptionalEmailDialogProps } from '~/utils/optional-signer-email';
 import { getSigningPageSender } from '~/utils/signing-sender';
 
 import { useRequiredDocumentSigningAuthContext } from './document-signing-auth-provider';
 import { DocumentSigningCompleteDialog } from './document-signing-complete-dialog';
+import { useRequiredDocumentSigningContext } from './document-signing-provider';
 import { DocumentSigningRecipientProvider } from './document-signing-recipient-provider';
 
 export type DocumentSigningPageViewV1Props = {
@@ -73,6 +75,7 @@ export const DocumentSigningPageViewV1 = ({
   const { documentData, documentMeta } = document;
 
   const { derivedRecipientAccessAuth, user: authUser } = useRequiredDocumentSigningAuthContext();
+  const { fullName } = useRequiredDocumentSigningContext();
 
   const hasAuthenticator = authUser?.twoFactorEnabled
     ? authUser.twoFactorEnabled && authUser.email === recipient.email
@@ -102,13 +105,15 @@ export const DocumentSigningPageViewV1 = ({
   const completeDocument = async (options: {
     accessAuthOptions?: TRecipientAccessAuth;
     nextSigner?: { email: string; name: string };
+    recipientOverride?: { email: string; name: string };
   }) => {
-    const { accessAuthOptions, nextSigner } = options;
+    const { accessAuthOptions, nextSigner, recipientOverride } = options;
 
     const payload = {
       token: recipient.token,
       documentId: document.id,
       accessAuthOptions,
+      recipientOverride,
       ...(nextSigner?.email && nextSigner?.name ? { nextSigner } : {}),
     };
 
@@ -318,8 +323,11 @@ export const DocumentSigningPageViewV1 = ({
                           fields={fields}
                           fieldsValidated={fieldsValidated}
                           disabled={!isRecipientsTurn}
-                          onSignatureComplete={async (nextSigner) => completeDocument({ nextSigner })}
+                          onSignatureComplete={async (nextSigner, accessAuthOptions, recipientOverride) =>
+                            completeDocument({ nextSigner, accessAuthOptions, recipientOverride })
+                          }
                           recipient={recipient}
+                          {...getOptionalEmailDialogProps(recipient, fullName)}
                           allowDictateNextSigner={nextRecipient && documentMeta?.allowDictateNextSigner}
                           defaultNextSigner={
                             nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined

@@ -5,7 +5,7 @@ import {
   ZRecipientActionAuthSchema,
   ZRecipientActionAuthTypesSchema,
 } from '@documenso/lib/types/document-auth';
-import { ZRecipientLiteSchema, ZRecipientSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientEmailSchema, ZRecipientLiteSchema, ZRecipientSchema } from '@documenso/lib/types/recipient';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { RecipientRole } from '@prisma/client';
 import { z } from 'zod';
@@ -170,7 +170,8 @@ export const ZCompleteDocumentWithTokenMutationSchema = z.object({
     .optional(),
   recipientOverride: z
     .object({
-      email: zEmail().trim().toLowerCase().max(254).optional(),
+      // DEV-21707: '' when the signer leaves the optional email blank.
+      email: ZRecipientEmailSchema.optional(),
       name: z.string().max(255).optional(),
     })
     .optional(),

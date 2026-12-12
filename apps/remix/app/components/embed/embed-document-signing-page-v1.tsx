@@ -134,6 +134,9 @@ export const EmbedSignDocumentV1ClientPage = ({
       await completeDocumentWithToken({
         documentId,
         token,
+        // DEV-21707: a recipient created without an email finishes with the
+        // name and (optional) email entered here, as the V2 embed already does.
+        recipientOverride: recipient.email ? undefined : { name: fullName, email: email.trim() },
       });
 
       if (window.parent) {
