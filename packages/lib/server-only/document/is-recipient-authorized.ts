@@ -196,6 +196,23 @@ export const isRecipientAuthorized = async ({
     .exhaustive();
 };
 
+/**
+ * Throws UNAUTHORIZED unless the recipient's access auth holds for this request.
+ *
+ * The signing page checks this before it renders, but completing and rejecting
+ * are callable with the signing token alone. 2FA is not asserted here: its code
+ * is checked at completion (`ACCESS_2FA`).
+ */
+export const assertRecipientAccess = async (
+  options: Pick<IsRecipientAuthorizedOptions, 'documentAuthOptions' | 'recipient' | 'userId'>,
+) => {
+  if (!(await isRecipientAuthorized({ type: 'ACCESS', ...options }))) {
+    throw new AppError(AppErrorCode.UNAUTHORIZED, {
+      message: 'Account authentication required',
+    });
+  }
+};
+
 type VerifyPasskeyOptions = {
   /**
    * The ID of the user who initiated the request.

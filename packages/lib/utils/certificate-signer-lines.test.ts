@@ -1,5 +1,5 @@
 import type { MessageDescriptor } from '@lingui/core';
-import { RecipientDeliveryChannel } from '@prisma/client';
+import { RecipientDeliveryChannel, RecipientRole, SigningStatus } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
 import { getCertificateSignerLines } from './certificate-signer-lines';
@@ -15,6 +15,8 @@ const lines = (
     authOptions?: unknown;
     deliveryChannel?: RecipientDeliveryChannel | null;
     deliveryDestination?: string | null;
+    role?: RecipientRole;
+    signingStatus?: SigningStatus;
   },
   actionAuthMethod?: 'ACCOUNT' | 'PASSKEY' | 'TWO_FACTOR_AUTH' | 'PASSWORD' | 'EXPLICIT_NONE',
 ) =>
@@ -24,6 +26,8 @@ const lines = (
       authOptions: (recipient.authOptions ?? NO_AUTH) as never,
       deliveryChannel: recipient.deliveryChannel ?? null,
       deliveryDestination: recipient.deliveryDestination ?? null,
+      role: recipient.role ?? RecipientRole.SIGNER,
+      signingStatus: recipient.signingStatus ?? SigningStatus.SIGNED,
     },
     documentAuthOptions: null,
     actionAuthMethod,
@@ -89,5 +93,39 @@ describe('signing certificate lines per signer (DEV-21702)', () => {
     expect(
       lines({ email: 'jane@example.com', authOptions: { accessAuth: ['ACCOUNT'], actionAuth: [] } }).verified,
     ).toBe('Account Authentication');
+  });
+
+  const withAccess = (
+    accessAuth: string[],
+    recipient: { role?: RecipientRole; signingStatus?: SigningStatus; deliveryChannel?: RecipientDeliveryChannel } = {},
+  ) => lines({ email: 'jane@example.com', authOptions: { accessAuth, actionAuth: [] }, ...recipient }).verified;
+
+  it('names the strongest access method, whatever order the methods are stored in', () => {
+    expect(withAccess(['SMS_CODE', 'ACCOUNT'])).toBe('Account Authentication');
+    expect(withAccess(['ACCOUNT', 'SMS_CODE'])).toBe('Account Authentication');
+    expect(withAccess(['SMS_CODE', 'TWO_FACTOR_AUTH'])).toBe('Two-Factor Authentication');
+    expect(withAccess(['TWO_FACTOR_AUTH', 'SMS_CODE'])).toBe('Two-Factor Authentication');
+    expect(withAccess(['SMS_CODE'])).toBe('Text code');
+  });
+
+  it('a signer still pending when the document was rejected verified nothing', () => {
+    for (const method of ['SMS_CODE', 'ACCOUNT', 'TWO_FACTOR_AUTH']) {
+      expect(withAccess([method], { signingStatus: SigningStatus.NOT_SIGNED })).toBe('No verification');
+    }
+  });
+
+  it('a CC verified nothing, although sealing marks it as signed', () => {
+    expect(withAccess(['SMS_CODE'], { role: RecipientRole.CC, deliveryChannel: RecipientDeliveryChannel.SMS })).toBe(
+      'No verification',
+    );
+  });
+
+  it('a signer who rejected passed the code or account check, but never the completion-only 2FA', () => {
+    const rejected = { signingStatus: SigningStatus.REJECTED };
+
+    expect(withAccess(['SMS_CODE'], rejected)).toBe('Text code');
+    expect(withAccess(['ACCOUNT'], rejected)).toBe('Account Authentication');
+    expect(withAccess(['TWO_FACTOR_AUTH'], rejected)).toBe('No verification');
+    expect(withAccess(['TWO_FACTOR_AUTH', 'SMS_CODE'], rejected)).toBe('Text code');
   });
 });

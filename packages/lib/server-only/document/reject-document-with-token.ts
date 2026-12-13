@@ -10,15 +10,23 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { assertTextCodeAccess } from '../recipient/text-code-pass';
+import { assertRecipientAccess } from './is-recipient-authorized';
 
 export type RejectDocumentWithTokenOptions = {
   token: string;
   id: EnvelopeIdOptions;
   reason: string;
+  userId?: number;
   requestMetadata?: RequestMetadata;
 };
 
-export async function rejectDocumentWithToken({ token, id, reason, requestMetadata }: RejectDocumentWithTokenOptions) {
+export async function rejectDocumentWithToken({
+  token,
+  id,
+  reason,
+  userId,
+  requestMetadata,
+}: RejectDocumentWithTokenOptions) {
   // Find the recipient and document in a single query
   const recipient = await prisma.recipient.findFirst({
     where: {
@@ -48,6 +56,7 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
 
   // DEV-21702: a forwarded link must not reject on the signer's behalf either.
   assertTextCodeAccess({ documentAuthOptions: envelope.authOptions, recipient });
+  await assertRecipientAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   // Update the recipient status to rejected
   const [updatedRecipient] = await prisma.$transaction([

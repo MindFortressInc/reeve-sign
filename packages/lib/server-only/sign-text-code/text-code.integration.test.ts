@@ -24,6 +24,7 @@
 import { readFileSync } from 'node:fs';
 import { prisma } from '@documenso/prisma';
 import { seedTeam } from '@documenso/prisma/seed/teams';
+import { seedUser } from '@documenso/prisma/seed/users';
 import {
   DocumentDataType,
   DocumentStatus,
@@ -130,7 +131,12 @@ describe.skipIf(!RUN_INTEGRATION)('text-code signer — real Postgres integratio
     await prisma.$disconnect();
   });
 
-  type PhoneSigner = { name: string; accessAuth?: ['SMS_CODE']; deliveryDestination?: string };
+  type PhoneSigner = {
+    name: string;
+    email?: string;
+    accessAuth?: Array<'SMS_CODE' | 'ACCOUNT'>;
+    deliveryDestination?: string;
+  };
 
   const createAndSend = async (signers: PhoneSigner[]) => {
     const documentData = await prisma.documentData.create({
@@ -146,7 +152,7 @@ describe.skipIf(!RUN_INTEGRATION)('text-code signer — real Postgres integratio
         title: 'Closing packet',
         envelopeItems: [{ documentDataId: documentData.id }],
         recipients: signers.map((signer, index) => ({
-          email: '',
+          email: signer.email ?? '',
           name: signer.name,
           role: RecipientRole.SIGNER,
           signingOrder: index + 1,
@@ -335,6 +341,38 @@ describe.skipIf(!RUN_INTEGRATION)('text-code signer — real Postgres integratio
     await expect(getEnvelopeForRecipientSigning({ token: signerB.token })).rejects.toMatchObject({
       code: AppErrorCode.UNAUTHORIZED,
     });
+  });
+
+  it('a signer who needs the text code and their account cannot finish on the code alone', async () => {
+    const { user: signerUser } = await seedUser();
+    const { envelope, recipients } = await createAndSend([
+      { name: 'Both Checks', email: signerUser.email, accessAuth: ['SMS_CODE', 'ACCOUNT'] },
+    ]);
+    const [signer] = recipients;
+    const id = { type: 'envelopeId' as const, id: envelope.id };
+
+    asBrowser(await passCookieFor(signer.token));
+    await signFieldWithToken({ token: signer.token, fieldId: signer.fields[0].id, value: 'Both Checks' });
+
+    // Signed out, then signed in as somebody else (the sender).
+    for (const userId of [undefined, ownerId]) {
+      await expect(
+        completeDocumentWithToken({ token: signer.token, id, userId, ...REQUEST_METADATA }),
+      ).rejects.toMatchObject({ code: AppErrorCode.UNAUTHORIZED });
+      await expect(
+        rejectDocumentWithToken({ token: signer.token, id, userId, reason: 'not me', ...REQUEST_METADATA }),
+      ).rejects.toMatchObject({ code: AppErrorCode.UNAUTHORIZED });
+    }
+
+    expect((await prisma.recipient.findUniqueOrThrow({ where: { id: signer.id } })).signingStatus).toBe(
+      SigningStatus.NOT_SIGNED,
+    );
+
+    await completeDocumentWithToken({ token: signer.token, id, userId: signerUser.id, ...REQUEST_METADATA });
+
+    expect((await prisma.recipient.findUniqueOrThrow({ where: { id: signer.id } })).signingStatus).toBe(
+      SigningStatus.SIGNED,
+    );
   });
 
   it('an opted-out phone signer (no text code) signs with the link alone', async () => {

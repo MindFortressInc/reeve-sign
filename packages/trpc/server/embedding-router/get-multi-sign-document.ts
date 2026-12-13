@@ -15,7 +15,7 @@ import {
 export const getMultiSignDocumentRoute = procedure
   .input(ZGetMultiSignDocumentRequestSchema)
   .output(ZGetMultiSignDocumentResponseSchema)
-  .query(async ({ input, ctx: { metadata } }) => {
+  .query(async ({ input, ctx: { metadata, user } }) => {
     try {
       const { token } = input;
 
@@ -23,10 +23,18 @@ export const getMultiSignDocumentRoute = procedure
       await assertTextCodeAccessByToken({ token });
 
       const [document, fields, recipient] = await Promise.all([
+        // Enforces the recipient's other access methods too (an ACCOUNT needs its
+        // session; 2FA is checked at completion), as the multi-sign page loader does.
         getDocumentAndSenderByToken({
           token,
-          requireAccessAuth: false,
-        }).catch(() => null),
+          userId: user?.id,
+        }).catch((error) => {
+          if (error instanceof AppError && error.code === AppErrorCode.UNAUTHORIZED) {
+            throw error;
+          }
+
+          return null;
+        }),
         getFieldsForToken({ token }),
         getRecipientByToken({ token }).catch(() => null),
         getCompletedFieldsForToken({ token }).catch(() => []),

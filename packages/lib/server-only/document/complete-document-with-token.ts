@@ -34,7 +34,7 @@ import { assertRecipientNotExpired } from '../../utils/recipients';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertTextCodeAccess } from '../recipient/text-code-pass';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
-import { isRecipientAuthorized } from './is-recipient-authorized';
+import { assertRecipientAccess, isRecipientAuthorized } from './is-recipient-authorized';
 import { sendPendingEmail } from './send-pending-email';
 
 export type CompleteDocumentWithTokenOptions = {
@@ -122,6 +122,9 @@ export const completeDocumentWithToken = async ({
 
   // DEV-21702: a text-code signer completes only from the browser that proved the code.
   assertTextCodeAccess({ documentAuthOptions: envelope.authOptions, recipient });
+
+  // An ACCOUNT requirement holds here too, alone or beside the text code.
+  await assertRecipientAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   // Check ACCESS AUTH 2FA validation during document completion
   const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
