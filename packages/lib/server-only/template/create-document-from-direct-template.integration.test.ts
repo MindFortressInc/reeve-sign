@@ -196,6 +196,25 @@ describe.skipIf(!RUN_INTEGRATION)('createDocumentFromDirectTemplate — conditio
     };
   };
 
+  it('DEV-21702: refuses a direct link whose recipient requires a text code (no stored phone to text)', async () => {
+    const { freshTemplate, directLinkToken, checkboxA } = await seedConditionalDirectTemplate();
+
+    await prisma.recipient.update({
+      where: { id: checkboxA.recipientId ?? -1 },
+      data: { authOptions: { accessAuth: ['SMS_CODE'], actionAuth: [] } },
+    });
+
+    await expect(
+      createDocumentFromDirectTemplate({
+        directRecipientEmail: `direct-${nanoid()}@test.documenso.com`,
+        directTemplateToken: directLinkToken,
+        templateUpdatedAt: freshTemplate.updatedAt,
+        requestMetadata: REQUEST_METADATA,
+        signedFieldValues: [{ token: directLinkToken, fieldId: checkboxA.id, value: JSON.stringify([0]) }],
+      }),
+    ).rejects.toThrow(/text code cannot be required on a direct link/);
+  });
+
   it('accepts an omitted signature when the leaf field is transitively hidden two hops up, with the native numeric-index checkbox payload left unchecked', async () => {
     const { freshTemplate, directLinkToken, checkboxA, checkboxB, signatureC } = await seedConditionalDirectTemplate();
 

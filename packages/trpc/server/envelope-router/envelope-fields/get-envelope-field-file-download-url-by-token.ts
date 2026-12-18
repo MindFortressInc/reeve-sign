@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { parseFileUploadCustomText } from '@documenso/lib/types/field-file-upload';
 import { getPresignGetUrl } from '@documenso/lib/universal/upload/server-actions';
 import { buildSafeAttachmentContentDisposition } from '@documenso/lib/utils/safe-content-disposition';
@@ -47,6 +48,9 @@ export const getEnvelopeFieldFileDownloadUrlByTokenRoute = procedure
     if (!(await canViewCompletedLinkByToken({ token, sessionUser: ctx.user }))) {
       throw new AppError(AppErrorCode.NOT_FOUND);
     }
+
+    // DEV-21702: an uploaded field file is document content too.
+    await assertTextCodeAccessByToken({ token });
 
     const field = await prisma.field.findFirst({
       where: {

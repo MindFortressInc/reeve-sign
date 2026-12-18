@@ -12,6 +12,7 @@ import {
 } from '@documenso/lib/server-only/recipient/completed-link-access';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { getRecipientSignatures } from '@documenso/lib/server-only/recipient/get-recipient-signatures';
+import { getTextCodePrompt } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { trpc } from '@documenso/trpc/react';
 import { DocumentShareButton } from '@documenso/ui/components/document/document-share-button';
 import { SigningCard3D } from '@documenso/ui/components/signing-card';
@@ -28,6 +29,7 @@ import { EnvelopeDownloadDialog } from '~/components/dialogs/envelope-download-d
 import { CompletedLinkExpired } from '~/components/general/document/completed-link-expired';
 import { DocumentSigningAuthPageView } from '~/components/general/document-signing/document-signing-auth-page';
 import { DocumentSigningHandoffPanel } from '~/components/general/document-signing/document-signing-handoff-panel';
+import { DocumentSigningTextCodePageView } from '~/components/general/document-signing/document-signing-text-code-page';
 import { RecipientBranding } from '~/components/general/recipient-branding';
 import { getCompletionDownloadState } from '~/utils/completion-download';
 import { useCspNonce } from '~/utils/nonce';
@@ -118,9 +120,13 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     }
 
     // DEV-15772: no recipient email here; the link may have been forwarded.
+    // DEV-21702: a text-code signer re-verifies here (a new browser, or after the
+    // pass expired) rather than meeting a login wall.
     return {
       isDocumentAccessValid: false,
       branding,
+      textCode: getTextCodePrompt({ documentAuthOptions: document.authOptions, recipient }),
+      token,
     } as const;
   }
 
@@ -211,7 +217,11 @@ const CompletedSigningPageView = ({ loaderData }: CompletedSigningPageViewProps)
     return (
       <>
         <RecipientBranding branding={branding} cspNonce={cspNonce} />
-        <DocumentSigningAuthPageView emailHasAccount />
+        {loaderData.textCode ? (
+          <DocumentSigningTextCodePageView token={loaderData.token} destination={loaderData.textCode.destination} />
+        ) : (
+          <DocumentSigningAuthPageView emailHasAccount />
+        )}
       </>
     );
   }

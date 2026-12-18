@@ -30,4 +30,8 @@ export const DOCUMENT_AUTH_TYPES: Record<string, DocumentAuthTypeData> = {
     key: DocumentAuth.EXPLICIT_NONE,
     value: msg`None (Overrides global settings)`,
   },
+  [DocumentAuth.SMS_CODE]: {
+    key: DocumentAuth.SMS_CODE,
+    value: msg`Require text code`,
+  },
 } satisfies Record<TDocumentAuth, DocumentAuthTypeData>;

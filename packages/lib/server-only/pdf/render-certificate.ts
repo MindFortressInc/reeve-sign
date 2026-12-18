@@ -36,7 +36,9 @@ export type CertificateRecipient = {
   signatureField?: Pick<Field, 'id' | 'secondaryId' | 'recipientId'> & {
     signature?: Pick<Signature, 'signatureImageAsBase64' | 'typedSignature'> | null;
   };
-  authLevel: string;
+  /** DEV-21702: how the link reached them and how they were verified (`getCertificateSignerLines`). */
+  reached: string;
+  verified: string;
   logs: {
     emailed: BaseAuditLog | null;
     sent: BaseAuditLog | null;
@@ -245,39 +247,44 @@ const renderColumnOne = (options: RenderColumnOptions) => {
     columnGroup.add(nameText);
   }
 
-  const emailText = new Konva.Text({
-    y: columnGroup.getClientRect().height,
-    text: recipient.email,
-    fontSize: textBase,
-    ...textFontStyling,
-  });
+  // The group's bottom edge: its rect's y is non-zero when there is no name line.
+  const bottom = () => {
+    const rect = columnGroup.getClientRect();
 
-  columnGroup.add(emailText);
+    return rect.y + rect.height;
+  };
 
   const roleText = new Konva.Text({
-    y: columnGroup.getClientRect().height + textSectionPadding,
+    y: bottom() + textSectionPadding,
     text: i18n._(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName),
     fontSize: textSm,
     ...textFontStyling,
   });
   columnGroup.add(roleText);
 
-  const authLabel = new Konva.Text({
-    y: columnGroup.getClientRect().height + textSectionPadding,
-    text: `${i18n._(msg`Authentication Level`)}:`,
-    fontSize: textSm,
-    fontStyle: fontMedium,
-    ...textFontStyling,
-  });
-  columnGroup.add(authLabel);
+  const addLabelledLine = (label: string, value: string) => {
+    columnGroup.add(
+      new Konva.Text({
+        y: bottom() + textSectionPadding,
+        text: `${label}:`,
+        fontSize: textSm,
+        fontStyle: fontMedium,
+        ...textFontStyling,
+      }),
+    );
 
-  const authValue = new Konva.Text({
-    y: columnGroup.getClientRect().height,
-    text: recipient.authLevel,
-    fontSize: textSm,
-    ...textFontStyling,
-  });
-  columnGroup.add(authValue);
+    columnGroup.add(
+      new Konva.Text({
+        y: bottom(),
+        text: value,
+        fontSize: textSm,
+        ...textFontStyling,
+      }),
+    );
+  };
+
+  addLabelledLine(i18n._(msg`Reached`), recipient.reached);
+  addLabelledLine(i18n._(msg`Verified`), recipient.verified);
 
   return columnGroup;
 };
