@@ -315,11 +315,26 @@ describe.skipIf(!RUN_INTEGRATION)('text-code signer — real Postgres integratio
       ...REQUEST_METADATA,
     });
 
+    // Their signing window has since closed; the signed copy stays reachable.
+    await prisma.recipient.update({ where: { id: signer.id }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+
     asBrowser(null);
     await expect(hasTextCodeAccessByToken({ token: signer.token })).resolves.toBe(false);
 
     asBrowser(await passCookieFor(signer.token));
     await expect(hasTextCodeAccessByToken({ token: signer.token })).resolves.toBe(true);
+  });
+
+  it('an unsigned signer whose signing window has expired is texted no code', async () => {
+    const { recipients } = await createAndSend([{ name: 'Phone Signer', accessAuth: ['SMS_CODE'] }]);
+    const [signer] = recipients;
+
+    await prisma.recipient.update({ where: { id: signer.id }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+
+    await expect(requestTextCodeForToken({ token: signer.token })).rejects.toMatchObject({
+      userMessage: 'This document is no longer available.',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("recipient A's confirmed code does not open recipient B's link", async () => {

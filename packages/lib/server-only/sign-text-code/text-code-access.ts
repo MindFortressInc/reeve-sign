@@ -3,6 +3,7 @@ import { DocumentStatus, EnvelopeType, SigningStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { isRecipientExpired } from '../../utils/recipients';
 import { buildTextCodePassCookie, isTextCodeRequired, mintTextCodePass } from '../recipient/text-code-pass';
 import { confirmTextCode, startTextCode } from './text-code-client';
 
@@ -27,6 +28,7 @@ const getTextCodeRecipient = async (token: string) => {
       token: true,
       authOptions: true,
       signingStatus: true,
+      expiresAt: true,
       envelope: {
         select: {
           secondaryId: true,
@@ -48,11 +50,13 @@ const getTextCodeRecipient = async (token: string) => {
   }
 
   // A signer who already signed may re-verify to open their signed copy from a
-  // new browser or after the pass expired; a rejected or cancelled one may not.
+  // new browser or after the pass expired; a rejected or cancelled one may not,
+  // nor an unsigned one whose signing window has closed (no code is texted).
   const isOpen =
     recipient.envelope.status === DocumentStatus.PENDING || recipient.envelope.status === DocumentStatus.COMPLETED;
+  const isUnsignedAndExpired = recipient.signingStatus !== SigningStatus.SIGNED && isRecipientExpired(recipient);
 
-  if (!isOpen || recipient.signingStatus === SigningStatus.REJECTED) {
+  if (!isOpen || recipient.signingStatus === SigningStatus.REJECTED || isUnsignedAndExpired) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: 'This document is no longer available.',
       userMessage: 'This document is no longer available.',
