@@ -17,12 +17,11 @@ import {
 import { DateTime } from 'luxon';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
-
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '../../types/document-audit-logs';
 import type { TRecipientActionAuthTypes } from '../../types/document-auth';
-import { DocumentAccessAuth, ZRecipientAuthOptionsSchema } from '../../types/document-auth';
+import { DocumentAccessAuth, DocumentAuth, ZRecipientAuthOptionsSchema } from '../../types/document-auth';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
 import type { TFieldFileUploadValue } from '../../types/field-file-upload';
 import { isFieldFileUploadTmpKeyOwnedBy, parseFileUploadCustomText } from '../../types/field-file-upload';
@@ -53,6 +52,7 @@ import { sendDocument } from '../document/send-document';
 import { validateFieldAuth } from '../document/validate-field-auth';
 import { incrementDocumentId } from '../envelope/increment-id';
 import { finalizeFieldFileUpload } from '../field/finalize-field-file-upload';
+import { isTextCodeRequired } from '../recipient/text-code-pass';
 import { getTeamSettings } from '../team/get-team-settings';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
@@ -253,6 +253,16 @@ export const createDocumentFromDirectTemplate = async ({
     throw new AppError(AppErrorCode.INVALID_REQUEST, { message: 'Template no longer matches' });
   }
 
+  // DEV-21702: the gate below reads the template's global access auth only; a
+  // text code set on the direct recipient itself is refused here.
+  if (
+    isTextCodeRequired({ documentAuthOptions: directTemplateEnvelope.authOptions, recipient: directTemplateRecipient })
+  ) {
+    throw new AppError(AppErrorCode.UNAUTHORIZED, {
+      message: 'A text code cannot be required on a direct link: there is no stored phone to text.',
+    });
+  }
+
   const { derivedRecipientAccessAuth, documentAuthOption: templateAuthOptions } = extractDocumentAuthMethods({
     documentAuth: directTemplateEnvelope.authOptions,
   });
@@ -263,6 +273,7 @@ export const createDocumentFromDirectTemplate = async ({
   const isAccessAuthValid = match(derivedRecipientAccessAuth.at(0))
     .with(DocumentAccessAuth.ACCOUNT, () => user && user?.email === directRecipientEmail)
     .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct templates
+    .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
     .with(undefined, () => true)
     .exhaustive();
 
@@ -347,6 +358,8 @@ export const createDocumentFromDirectTemplate = async ({
       const derivedRecipientActionAuth = await validateFieldAuth({
         documentAuthOptions: directTemplateEnvelope.authOptions,
         recipient: {
+          id: directTemplateRecipient.id,
+          token: directTemplateRecipient.token,
           authOptions: directTemplateRecipient.authOptions,
           email: directRecipientEmail,
           envelopeId: directTemplateEnvelope.id,

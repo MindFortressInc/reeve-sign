@@ -6,7 +6,7 @@ import { decryptSecondaryData } from '@documenso/lib/server-only/crypto/decrypt'
 import { getDocumentCertificateAuditLogs } from '@documenso/lib/server-only/document/get-document-certificate-audit-logs';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import { getCertificateSignerLines } from '@documenso/lib/utils/certificate-signer-lines';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { filterVisibleFields } from '@documenso/lib/utils/field-conditions';
 import { getTranslations } from '@documenso/lib/utils/i18n';
@@ -19,7 +19,6 @@ import { EnvelopeType, FieldType, SigningStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { redirect } from 'react-router';
 import { prop, sortBy } from 'remeda';
-import { match } from 'ts-pattern';
 import { UAParser } from 'ua-parser-js';
 import { renderSVG } from 'uqr';
 
@@ -143,17 +142,13 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
     return `${result.os.name} - ${result.browser.name} ${result.browser.version}`;
   };
 
-  const getAuthenticationLevel = (recipientId: number) => {
+  // DEV-21702: "Reached:" and "Verified:" per signer, shared with the Konva certificate.
+  const getSignerLines = (recipientId: number) => {
     const recipient = document.recipients.find((recipient) => recipient.id === recipientId);
 
     if (!recipient) {
-      return 'Unknown';
+      return { reached: 'Unknown', verified: 'Unknown' };
     }
-
-    const extractedAuthMethods = extractDocumentAuthMethods({
-      documentAuth: document.authOptions,
-      recipientAuth: recipient.authOptions,
-    });
 
     const insertedAuditLogsWithFieldAuth = sortBy(
       auditLogs.DOCUMENT_FIELD_INSERTED.filter(
@@ -162,28 +157,12 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
       [prop('createdAt'), 'desc'],
     );
 
-    const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
-
-    let authLevel = match(actionAuthMethod)
-      .with('ACCOUNT', () => _(msg`Account Re-Authentication`))
-      .with('TWO_FACTOR_AUTH', () => _(msg`Two-Factor Re-Authentication`))
-      .with('PASSWORD', () => _(msg`Password Re-Authentication`))
-      .with('PASSKEY', () => _(msg`Passkey Re-Authentication`))
-      .with('EXPLICIT_NONE', () => _(msg`Email`))
-      .with(undefined, () => null)
-      .exhaustive();
-
-    if (!authLevel) {
-      const accessAuthMethod = extractedAuthMethods.derivedRecipientAccessAuth.at(0);
-
-      authLevel = match(accessAuthMethod)
-        .with('ACCOUNT', () => _(msg`Account Authentication`))
-        .with('TWO_FACTOR_AUTH', () => _(msg`Two-Factor Authentication`))
-        .with(undefined, () => _(msg`Email`))
-        .exhaustive();
-    }
-
-    return authLevel;
+    return getCertificateSignerLines({
+      recipient,
+      documentAuthOptions: document.authOptions,
+      actionAuthMethod: insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type,
+      translate: (descriptor) => _(descriptor),
+    });
   };
 
   const getRecipientAuditLogs = (recipientId: number) => {
@@ -245,14 +224,18 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
                   <TableRow key={i} className="print:break-inside-avoid">
                     <TableCell truncate={false} className="w-[min-content] max-w-[220px] align-top">
                       <div className="hyphens-auto break-words font-medium">{recipient.name}</div>
-                      <div className="break-all">{recipient.email}</div>
                       <p className="mt-2 text-muted-foreground text-sm print:text-xs">
                         {_(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}
                       </p>
 
                       <p className="mt-2 text-muted-foreground text-sm print:text-xs">
-                        <span className="font-medium">{_(msg`Authentication Level`)}:</span>{' '}
-                        <span className="block">{getAuthenticationLevel(recipient.id)}</span>
+                        <span className="font-medium">{_(msg`Reached`)}:</span>{' '}
+                        <span className="block break-all">{getSignerLines(recipient.id).reached}</span>
+                      </p>
+
+                      <p className="mt-2 text-muted-foreground text-sm print:text-xs">
+                        <span className="font-medium">{_(msg`Verified`)}:</span>{' '}
+                        <span className="block">{getSignerLines(recipient.id).verified}</span>
                       </p>
                     </TableCell>
 

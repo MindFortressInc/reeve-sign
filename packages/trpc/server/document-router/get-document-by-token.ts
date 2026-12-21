@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
 
@@ -29,6 +30,9 @@ export const getDocumentByTokenRoute = authenticatedProcedure
         },
       },
     });
+
+    // DEV-21702: matching the recipient's email does not replace their text code.
+    await assertTextCodeAccessByToken({ token });
 
     const firstDocumentData = envelope?.envelopeItems[0].documentData;
 

@@ -5,7 +5,14 @@ import { ZAuthenticationResponseJSONSchema } from './webauthn';
 /**
  * All the available types of document authentication options for both access and action.
  */
-export const ZDocumentAuthTypesSchema = z.enum(['ACCOUNT', 'PASSKEY', 'TWO_FACTOR_AUTH', 'PASSWORD', 'EXPLICIT_NONE']);
+export const ZDocumentAuthTypesSchema = z.enum([
+  'ACCOUNT',
+  'PASSKEY',
+  'TWO_FACTOR_AUTH',
+  'PASSWORD',
+  'EXPLICIT_NONE',
+  'SMS_CODE',
+]);
 
 export const DocumentAuth = ZDocumentAuthTypesSchema.Enum;
 
@@ -15,6 +22,16 @@ const ZDocumentAuthAccountSchema = z.object({
 
 const ZDocumentAuthExplicitNoneSchema = z.object({
   type: z.literal(DocumentAuth.EXPLICIT_NONE),
+});
+
+/**
+ * DEV-21702: a one-time code texted to the phone Reeve stored for this
+ * recipient, entered before the document shows. Recipient access auth only:
+ * it needs no email, and the proof is the HttpOnly pass cookie the confirm
+ * step sets (`server-only/recipient/text-code-pass.ts`), never a client value.
+ */
+const ZDocumentAuthSmsCodeSchema = z.object({
+  type: z.literal(DocumentAuth.SMS_CODE),
 });
 
 const ZDocumentAuthPasskeySchema = z.object({
@@ -43,6 +60,7 @@ export const ZDocumentAuthMethodsSchema = z.discriminatedUnion('type', [
   ZDocumentAuthPasskeySchema,
   ZDocumentAuth2FASchema,
   ZDocumentAuthPasswordSchema,
+  ZDocumentAuthSmsCodeSchema,
 ]);
 
 /**
@@ -83,9 +101,10 @@ export const ZDocumentActionAuthTypesSchema = z
 export const ZRecipientAccessAuthSchema = z.discriminatedUnion('type', [
   ZDocumentAuthAccountSchema,
   ZDocumentAuth2FASchema,
+  ZDocumentAuthSmsCodeSchema,
 ]);
 export const ZRecipientAccessAuthTypesSchema = z
-  .enum([DocumentAuth.ACCOUNT, DocumentAuth.TWO_FACTOR_AUTH])
+  .enum([DocumentAuth.ACCOUNT, DocumentAuth.TWO_FACTOR_AUTH, DocumentAuth.SMS_CODE])
   .describe('The type of authentication required for the recipient to access the document.');
 
 /**

@@ -2,7 +2,7 @@ import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/e
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
 import { AppError } from '@documenso/lib/errors/app-error';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import { isRecipientEmailRequiredForAuth } from '@documenso/lib/utils/document-auth';
 import { getRecipientsWithMissingFields } from '@documenso/lib/utils/recipients';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc, trpc as trpcReact } from '@documenso/trpc/react';
@@ -127,14 +127,13 @@ export const EnvelopeDistributeDialog = ({
    * List of recipients who must have an email due to having auth enabled.
    */
   const recipientsMissingRequiredEmail = useMemo(() => {
-    return recipientsWithIndex.filter((recipient) => {
-      const auth = extractDocumentAuthMethods({
-        documentAuth: envelope.authOptions,
-        recipientAuth: recipient.authOptions,
-      });
-
-      return (auth.recipientAccessAuthRequired || auth.recipientActionAuthRequired) && !recipient.email;
-    });
+    return recipientsWithIndex.filter(
+      (recipient) =>
+        isRecipientEmailRequiredForAuth({
+          documentAuth: envelope.authOptions,
+          recipientAuth: recipient.authOptions,
+        }) && !recipient.email,
+    );
   }, [recipientsWithIndex, envelope.authOptions]);
 
   const invalidEnvelopeCode = useMemo(() => {

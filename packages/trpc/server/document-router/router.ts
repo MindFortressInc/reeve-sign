@@ -1,5 +1,7 @@
 import { router } from '../trpc';
+import { accessAuthConfirmTextCodeRoute } from './access-auth-confirm-text-code';
 import { accessAuthRequest2FAEmailRoute } from './access-auth-request-2fa-email';
+import { accessAuthRequestTextCodeRoute } from './access-auth-request-text-code';
 import { createAttachmentRoute } from './attachment/create-attachment';
 import { deleteAttachmentRoute } from './attachment/delete-attachment';
 import { findAttachmentsRoute } from './attachment/find-attachments';
@@ -64,6 +66,8 @@ export const documentRouter = router({
 
   accessAuth: router({
     request2FAEmail: accessAuthRequest2FAEmailRoute,
+    requestTextCode: accessAuthRequestTextCodeRoute,
+    confirmTextCode: accessAuthConfirmTextCodeRoute,
   }),
 
   auditLog: {

@@ -8,7 +8,9 @@ const {
   verifyPasswordMock,
   verifyTwoFactorAuthenticationTokenMock,
   validateTwoFactorTokenFromEmailMock,
+  hasTextCodePassMock,
 } = vi.hoisted(() => ({
+  hasTextCodePassMock: vi.fn(),
   userFindFirstMock: vi.fn(),
   extractDocumentAuthMethodsMock: vi.fn(),
   verifyPasswordMock: vi.fn(),
@@ -40,12 +42,18 @@ vi.mock('../2fa/email/validate-2fa-token-from-email', () => ({
   validateTwoFactorTokenFromEmail: validateTwoFactorTokenFromEmailMock,
 }));
 
+vi.mock('../recipient/text-code-pass', () => ({
+  hasTextCodePass: hasTextCodePassMock,
+}));
+
 import { isRecipientAuthorized } from './is-recipient-authorized';
 
 const HOST_USER_ID = 1;
 const RECIPIENT_USER_ID = 2;
 
 const recipient = {
+  id: 7,
+  token: 'recipient-token',
   email: 'recipient@example.com',
   authOptions: { accessAuth: [], actionAuth: [] },
   envelopeId: 'envelope-1',
@@ -195,5 +203,96 @@ describe('isRecipientAuthorized ACTION auth — recipient-account binding (DEV-6
 
     expect(result).toBe(false);
     expect(verifyPasswordMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('isRecipientAuthorized SMS_CODE access auth (DEV-21702)', () => {
+  beforeEach(() => {
+    validateTwoFactorTokenFromEmailMock.mockReset();
+    userFindFirstMock.mockReset();
+    extractDocumentAuthMethodsMock.mockReset();
+    hasTextCodePassMock.mockReset();
+    extractDocumentAuthMethodsMock.mockReturnValue({
+      derivedRecipientAccessAuth: [DocumentAuth.SMS_CODE],
+      derivedRecipientActionAuth: [],
+    });
+  });
+
+  it.each([
+    'ACCESS',
+    'ACCESS_2FA',
+  ] as const)('%s: refuses without the pass, whatever auth options the client sends', async (type) => {
+    hasTextCodePassMock.mockReturnValue(false);
+
+    for (const authOptions of [undefined, { type: DocumentAuth.SMS_CODE }, { type: DocumentAuth.ACCOUNT }] as const) {
+      await expect(
+        isRecipientAuthorized({ type, documentAuthOptions: null, recipient, userId: RECIPIENT_USER_ID, authOptions }),
+      ).resolves.toBe(false);
+    }
+
+    expect(hasTextCodePassMock).toHaveBeenCalledWith(recipient);
+  });
+
+  it("ACCESS: allows the request that carries this recipient's pass", async () => {
+    hasTextCodePassMock.mockReturnValue(true);
+
+    await expect(isRecipientAuthorized({ type: 'ACCESS', documentAuthOptions: null, recipient })).resolves.toBe(true);
+  });
+
+  it('needs no email and no account', async () => {
+    hasTextCodePassMock.mockReturnValue(true);
+
+    await expect(
+      isRecipientAuthorized({ type: 'ACCESS', documentAuthOptions: null, recipient: { ...recipient, email: '' } }),
+    ).resolves.toBe(true);
+    expect(userFindFirstMock).not.toHaveBeenCalled();
+  });
+
+  it('SMS_CODE with the 2FA email: the pass alone does not satisfy ACCESS_2FA, the email code is still checked', async () => {
+    extractDocumentAuthMethodsMock.mockReturnValue({
+      derivedRecipientAccessAuth: [DocumentAuth.SMS_CODE, DocumentAuth.TWO_FACTOR_AUTH],
+      derivedRecipientActionAuth: [],
+    });
+    hasTextCodePassMock.mockReturnValue(true);
+    validateTwoFactorTokenFromEmailMock.mockResolvedValue(false);
+
+    await expect(
+      isRecipientAuthorized({
+        type: 'ACCESS_2FA',
+        documentAuthOptions: null,
+        recipient,
+        authOptions: { type: DocumentAuth.TWO_FACTOR_AUTH, token: '000000', method: 'email' },
+      }),
+    ).resolves.toBe(false);
+    expect(validateTwoFactorTokenFromEmailMock).toHaveBeenCalled();
+
+    validateTwoFactorTokenFromEmailMock.mockResolvedValue(true);
+
+    await expect(
+      isRecipientAuthorized({
+        type: 'ACCESS_2FA',
+        documentAuthOptions: null,
+        recipient,
+        authOptions: { type: DocumentAuth.TWO_FACTOR_AUTH, token: '123456', method: 'email' },
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it('SMS_CODE with the 2FA email: a valid email code without the pass is refused', async () => {
+    extractDocumentAuthMethodsMock.mockReturnValue({
+      derivedRecipientAccessAuth: [DocumentAuth.SMS_CODE, DocumentAuth.TWO_FACTOR_AUTH],
+      derivedRecipientActionAuth: [],
+    });
+    hasTextCodePassMock.mockReturnValue(false);
+    validateTwoFactorTokenFromEmailMock.mockResolvedValue(true);
+
+    await expect(
+      isRecipientAuthorized({
+        type: 'ACCESS_2FA',
+        documentAuthOptions: null,
+        recipient,
+        authOptions: { type: DocumentAuth.TWO_FACTOR_AUTH, token: '123456', method: 'email' },
+      }),
+    ).resolves.toBe(false);
   });
 });

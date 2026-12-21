@@ -29,6 +29,23 @@ export const request2FAEmailRateLimit = createRateLimit({
   window: '15m',
 });
 
+// DEV-21702: each request texts a code (it costs money and reaches a person's
+// phone), so per signing link it is held tighter than the 2FA email. The
+// reeve-services lane applies its own per-recipient caps on top.
+export const requestTextCodeRateLimit = createRateLimit({
+  action: 'sign.request-text-code',
+  max: 5,
+  globalMax: 20,
+  window: '1h',
+});
+
+export const confirmTextCodeRateLimit = createRateLimit({
+  action: 'sign.confirm-text-code',
+  max: 10,
+  globalMax: 30,
+  window: '15m',
+});
+
 // ---- Auth (Tier 2 - Unauthenticated) ----
 
 export const loginRateLimit = createRateLimit({
