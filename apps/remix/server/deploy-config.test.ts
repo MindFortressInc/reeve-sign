@@ -148,7 +148,8 @@ function resolveInterpolationRefs(text: string): string {
 // place of the variable -- so a secret-shaped name with a hard-coded
 // literal there is exactly the leak the check exists to catch. The `:?`/`?`
 // (required) modifiers only carry an error MESSAGE, never a substituted
-// value, so they can't leak a secret and are still treated as a pure ref.
+// value -- but that message is still committed text (DEV-10401), so it is
+// screened for a credential-shaped token below.
 function isInterpolationRef(value: string): boolean {
   const end = matchInterpolationEnd(value, 0);
   if (end !== value.length) {
@@ -164,9 +165,12 @@ function isInterpolationRef(value: string): boolean {
     // Bare `${VAR}`.
     return true;
   }
-  if (/^:?\?/.test(rest)) {
-    // `${VAR:?err}` / `${VAR?err}` -- error message only, no substituted value.
-    return true;
+  const required = rest.match(/^:?\?/);
+  if (required) {
+    // `${VAR:?err}` / `${VAR?err}`. Deliberately narrow: only a letter next to a
+    // digit (`hunter2`) marks the message as credential-like, so plain-word
+    // messages and spaced numbers ("port 465") stay valid.
+    return !/[A-Za-z][0-9]|[0-9][A-Za-z]/.test(rest.slice(required[0].length));
   }
   const modifierMatch = rest.match(/^(:-|-|:\+|\+)/);
   if (!modifierMatch) {
@@ -181,45 +185,11 @@ function isInterpolationRef(value: string): boolean {
 }
 
 // Shared by the real `deploy/compose.yml` secret-literal check below and by
-// its regression test, so the detection logic (what counts as a
-// "secret-shaped name" and how a compose env-assignment line is parsed) is
+// its regression tests, so the detection logic (what counts as a
+// "secret-shaped name" and how compose environment entries are read) is
 // defined exactly once.
 const SECRET_SHAPED_NAME =
   /(SECRET|PASSWORD|PASSPHRASE|TOKEN|API_KEY|DSN|ACCESS_KEY|ENCRYPTION|CREDENTIAL|(?:DATABASE|REDIS|SMTP)_URL$|_KEY$)/;
-// CR PR #50 (major): the bare form below (`NAME=value` / `NAME: value`)
-// missed two valid YAML shapes compose accepts for a list-style env entry
-// or a mapping entry: the whole `-` list item quoted as one string (e.g.
-// `- "DATABASE_PASSWORD=hard-coded-secret"`) and a quoted mapping key (e.g.
-// `"DATABASE_PASSWORD": hard-coded-secret`). Neither matched the old
-// unquoted-only regex, so `findSecretLiteralOffenders` silently skipped a
-// hard-coded secret written in either form. Each alternative below is tried
-// in turn (double-quoted list item, single-quoted list item, double-quoted
-// key, single-quoted key, then the original bare form) via named groups so
-// `findSecretLiteralOffenders` can read whichever one matched.
-const ASSIGNMENT_LINE =
-  /^\s*-?\s*(?:"(?<dqName>[A-Z][A-Z0-9_]*)=(?<dqValue>.+)"|'(?<sqName>[A-Z][A-Z0-9_]*)=(?<sqValue>.+)'|"(?<dqKey>[A-Z][A-Z0-9_]*)"\s*:\s*(?<dqKeyValue>.+)|'(?<sqKey>[A-Z][A-Z0-9_]*)'\s*:\s*(?<sqKeyValue>.+)|(?<name>[A-Z][A-Z0-9_]*)\s*[:=]\s*(?<value>.+))\s*$/;
-
-function findSecretLiteralOffenders(lines: string[]): string[] {
-  const offenders: string[] = [];
-  for (const line of lines) {
-    const match = line.match(ASSIGNMENT_LINE);
-    if (!match || !match.groups) {
-      continue;
-    }
-    const g = match.groups;
-    const name = g.dqName ?? g.sqName ?? g.dqKey ?? g.sqKey ?? g.name;
-    const value = g.dqValue ?? g.sqValue ?? g.dqKeyValue ?? g.sqKeyValue ?? g.value;
-    if (name === undefined || value === undefined) {
-      continue;
-    }
-    if (SECRET_SHAPED_NAME.test(name) && !isInterpolationRef(value.trim())) {
-      offenders.push(line.trim());
-    }
-  }
-  return offenders;
-}
-
-const resolvedCompose = resolveInterpolationRefs(compose);
 
 type ComposeDocument = {
   name?: string;
@@ -228,12 +198,42 @@ type ComposeDocument = {
     {
       image?: string;
       ports?: string[];
-      environment?: unknown;
+      environment?: string[] | Record<string, unknown>;
       command?: string[];
       healthcheck?: { test?: string[] };
     }
   >;
 };
+
+// DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
+// resolution erases the `:?` messages and `:-` defaults this check must see --
+// and walks the parsed `environment:` entries, so quoted, next-line and block
+// (`|`/`>`) values are all read the way compose reads them. Returns
+// `<service>.<NAME>` per offender, never the value itself.
+function findSecretLiteralOffenders(composeText: string): string[] {
+  const { services } = parseYaml(composeText) as ComposeDocument;
+  const offenders: string[] = [];
+  for (const [service, { environment }] of Object.entries(services ?? {})) {
+    const entries: [string, unknown][] = Array.isArray(environment)
+      ? environment.map((item) => {
+          const [name, ...value] = String(item).split('=');
+          return [name, value.length ? value.join('=') : null];
+        })
+      : Object.entries(environment ?? {});
+    for (const [name, value] of entries) {
+      // A bare name / null value passes the host env through: no literal.
+      if (value === null || !SECRET_SHAPED_NAME.test(name)) {
+        continue;
+      }
+      if (typeof value !== 'string' || !isInterpolationRef(value.trim())) {
+        offenders.push(`${service}.${name}`);
+      }
+    }
+  }
+  return offenders;
+}
+
+const resolvedCompose = resolveInterpolationRefs(compose);
 
 const parseCompose = () => parseYaml(resolvedCompose) as ComposeDocument;
 
@@ -339,20 +339,20 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
 
   it('never assigns a secret-shaped env var name to a literal value -- only variable-interpolation refs', () => {
     // Automated form of the epic's hard security rule ("never commit a
-    // secret VALUE"): every env line whose NAME looks like a secret must
-    // use ${...} interpolation, never a literal. Catches a future
+    // secret VALUE"): every environment entry whose NAME looks like a secret
+    // must use ${...} interpolation, never a literal. Catches a future
     // hand-edit that pastes a real DSN/token/password into this file.
     // `ENCRYPTION` and the standalone `_KEY` suffix catch encryption keys
     // (NEXT_PRIVATE_ENCRYPTION_KEY, NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY)
     // that the named-credential words alone would miss. The `_URL` suffixes
     // catch connection strings (DATABASE_URL/REDIS_URL/SMTP_URL) whose
     // literal values typically embed user:password credentials.
-    const offenders = findSecretLiteralOffenders(compose.split('\n'));
+    const offenders = findSecretLiteralOffenders(compose);
 
     expect(offenders).toEqual([]);
   });
 
-  it('flags a secret-shaped var whose value is a hard-coded default behind a compose modifier (CR PR #50 major)', () => {
+  it('flags a secret-shaped var whose compose modifier carries a literal (CR PR #50 major, DEV-10401)', () => {
     // Regression for the bug fixed in `isInterpolationRef` above: before the
     // fix, `isInterpolationRef('${DATABASE_PASSWORD:-hard-coded-secret}')`
     // returned `true` (a non-end-anchored `VAR_NAME.test()` only checked
@@ -366,35 +366,73 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
     expect(isInterpolationRef('${DATABASE_PASSWORD:+hard-coded-secret}')).toBe(false);
     expect(isInterpolationRef('${DATABASE_PASSWORD+hard-coded-secret}')).toBe(false);
     // A default/alternative branch that is itself only a nested ref (no
-    // literal text) is still a pure interpolation ref, and required (`:?`/
-    // `?`) modifiers only ever carry an error message, not a value.
+    // literal text) is still a pure interpolation ref.
     expect(isInterpolationRef('${DATABASE_PASSWORD:-${OTHER_VAR}}')).toBe(true);
-    expect(isInterpolationRef('${DATABASE_PASSWORD:?DATABASE_PASSWORD is required}')).toBe(true);
 
-    const offenders = findSecretLiteralOffenders([
-      '      - DATABASE_PASSWORD=${DATABASE_PASSWORD:-hard-coded-secret}',
-    ]);
-    expect(offenders).toEqual(['- DATABASE_PASSWORD=${DATABASE_PASSWORD:-hard-coded-secret}']);
+    // DEV-10401: a required (`:?`/`?`) message is never substituted, but it
+    // is committed text, so a credential-shaped token in it is flagged while
+    // ordinary required-variable messages still pass.
+    const offenders = findSecretLiteralOffenders(
+      [
+        'services:',
+        '  app:',
+        '    environment:',
+        '      - DATABASE_PASSWORD=${DATABASE_PASSWORD:-hard-coded-secret}',
+        '      - API_TOKEN=${API_TOKEN:?set this, prod uses hunter2}',
+        '      - SMTP_PASSWORD=${SMTP_PASSWORD?hunter2}',
+        '      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required}',
+        '      - SMTP_SECRET=${SMTP_SECRET?true for implicit-TLS port 465, false for STARTTLS port 587}',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual(['app.DATABASE_PASSWORD', 'app.API_TOKEN', 'app.SMTP_PASSWORD']);
   });
 
-  it('detects a secret-shaped literal in quoted YAML env-assignment forms (CR PR #50 major)', () => {
-    // Regression for the bug fixed in `ASSIGNMENT_LINE` above: before the
-    // fix, a quoted list-item assignment (`- "NAME=value"` / `- 'NAME=value'`)
-    // and a quoted mapping key (`"NAME": value` / `'NAME': value`) -- both
-    // valid YAML compose accepts for an environment: entry -- did not match
-    // the unquoted-only regex, so `findSecretLiteralOffenders` silently
-    // skipped a hard-coded secret written in either form.
-    const offenders = findSecretLiteralOffenders([
-      '      - "DATABASE_PASSWORD=hard-coded-secret"',
-      "      - 'DATABASE_PASSWORD=hard-coded-secret'",
-      '      "DATABASE_PASSWORD": hard-coded-secret',
-      "      'DATABASE_PASSWORD': hard-coded-secret",
-    ]);
+  it('reads every YAML shape compose accepts for an environment entry, in list and mapping form (CR PR #50 major, DEV-10401)', () => {
+    // A line regex missed quoted list items / quoted keys (CR PR #50) and
+    // never saw a value on the line after its key or in a `|`/`>` block
+    // (DEV-10401). Parsing the YAML reads all of them as compose does.
+    const offenders = findSecretLiteralOffenders(
+      [
+        'services:',
+        '  listed:',
+        '    environment:',
+        '      - "DATABASE_PASSWORD=hard-coded-secret"',
+        "      - 'API_TOKEN=hard-coded-secret'",
+        '      - SMTP_PASSWORD=',
+        '        hard-coded-secret',
+        '      - |',
+        '        REDIS_URL=redis://user:hard-coded-secret@host',
+        '      - NEXTAUTH_SECRET',
+        '      - OIDC_CLIENT_SECRET=',
+        '        ${OIDC_CLIENT_SECRET}',
+        '  mapped:',
+        '    environment:',
+        '      "DATABASE_PASSWORD": hard-coded-secret',
+        "      'API_TOKEN': hard-coded-secret",
+        '      SMTP_PASSWORD:',
+        '        hard-coded-secret',
+        '      SIGNING_PASSPHRASE: |',
+        '        hard-coded-secret',
+        '      ENCRYPTION_KEY: >',
+        '        hard-coded-secret',
+        '      HMAC_SECRET: 12345',
+        '      NEXTAUTH_SECRET:',
+        '      OIDC_CLIENT_SECRET:',
+        '        ${OIDC_CLIENT_SECRET}',
+        '      PORT: 3000',
+      ].join('\n'),
+    );
     expect(offenders).toEqual([
-      '- "DATABASE_PASSWORD=hard-coded-secret"',
-      "- 'DATABASE_PASSWORD=hard-coded-secret'",
-      '"DATABASE_PASSWORD": hard-coded-secret',
-      "'DATABASE_PASSWORD': hard-coded-secret",
+      'listed.DATABASE_PASSWORD',
+      'listed.API_TOKEN',
+      'listed.SMTP_PASSWORD',
+      'listed.REDIS_URL',
+      'mapped.DATABASE_PASSWORD',
+      'mapped.API_TOKEN',
+      'mapped.SMTP_PASSWORD',
+      'mapped.SIGNING_PASSPHRASE',
+      'mapped.ENCRYPTION_KEY',
+      'mapped.HMAC_SECRET',
     ]);
   });
 });
