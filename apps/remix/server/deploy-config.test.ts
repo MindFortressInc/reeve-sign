@@ -191,6 +191,41 @@ function isInterpolationRef(value: string): boolean {
 const SECRET_SHAPED_NAME =
   /(SECRET|PASSWORD|PASSPHRASE|TOKEN|API_KEY|DSN|ACCESS_KEY|ENCRYPTION|CREDENTIAL|(?:DATABASE|REDIS|SMTP)_URL$|_KEY$)/;
 
+// DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
+// resolution erases the `:?` messages and `:-` defaults this check must see --
+// so quoted, next-line and block (`|`/`>`) values are read as compose reads
+// them. Every mapping and list is walked, not just `environment:`, so
+// `build.args`, `x-` anchors and `<<` merges stay covered as they were by the
+// old line scan. Reports each offender's path, never its value.
+function findSecretLiteralOffenders(composeText: string): string[] {
+  const offenders: string[] = [];
+  const visit = (node: unknown, path: string): void => {
+    if (typeof node !== 'object' || node === null) {
+      return;
+    }
+    for (const [key, child] of Object.entries(node)) {
+      // A `NAME=value` list item splits at its first `=`; a bare `NAME` item
+      // (like a null mapping value) passes the host env through: no literal.
+      const eq = Array.isArray(node) && typeof child === 'string' ? child.indexOf('=') : -1;
+      const name = eq === -1 ? key : String(child).slice(0, eq);
+      const value: unknown = eq === -1 ? child : String(child).slice(eq + 1);
+      if (typeof value === 'object' && value !== null) {
+        visit(value, `${path}${name}.`);
+      } else if (
+        value !== null &&
+        SECRET_SHAPED_NAME.test(name) &&
+        (typeof value !== 'string' || !isInterpolationRef(value.trim()))
+      ) {
+        offenders.push(path + name);
+      }
+    }
+  };
+  visit(parseYaml(composeText), '');
+  return offenders;
+}
+
+const resolvedCompose = resolveInterpolationRefs(compose);
+
 type ComposeDocument = {
   name?: string;
   services?: Record<
@@ -198,42 +233,12 @@ type ComposeDocument = {
     {
       image?: string;
       ports?: string[];
-      environment?: string[] | Record<string, unknown>;
+      environment?: unknown;
       command?: string[];
       healthcheck?: { test?: string[] };
     }
   >;
 };
-
-// DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
-// resolution erases the `:?` messages and `:-` defaults this check must see --
-// and walks the parsed `environment:` entries, so quoted, next-line and block
-// (`|`/`>`) values are all read the way compose reads them. Returns
-// `<service>.<NAME>` per offender, never the value itself.
-function findSecretLiteralOffenders(composeText: string): string[] {
-  const { services } = parseYaml(composeText) as ComposeDocument;
-  const offenders: string[] = [];
-  for (const [service, { environment }] of Object.entries(services ?? {})) {
-    const entries: [string, unknown][] = Array.isArray(environment)
-      ? environment.map((item) => {
-          const [name, ...value] = String(item).split('=');
-          return [name, value.length ? value.join('=') : null];
-        })
-      : Object.entries(environment ?? {});
-    for (const [name, value] of entries) {
-      // A bare name / null value passes the host env through: no literal.
-      if (value === null || !SECRET_SHAPED_NAME.test(name)) {
-        continue;
-      }
-      if (typeof value !== 'string' || !isInterpolationRef(value.trim())) {
-        offenders.push(`${service}.${name}`);
-      }
-    }
-  }
-  return offenders;
-}
-
-const resolvedCompose = resolveInterpolationRefs(compose);
 
 const parseCompose = () => parseYaml(resolvedCompose) as ComposeDocument;
 
@@ -384,17 +389,27 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '      - SMTP_SECRET=${SMTP_SECRET?true for implicit-TLS port 465, false for STARTTLS port 587}',
       ].join('\n'),
     );
-    expect(offenders).toEqual(['app.DATABASE_PASSWORD', 'app.API_TOKEN', 'app.SMTP_PASSWORD']);
+    expect(offenders).toEqual([
+      'services.app.environment.DATABASE_PASSWORD',
+      'services.app.environment.API_TOKEN',
+      'services.app.environment.SMTP_PASSWORD',
+    ]);
   });
 
   it('reads every YAML shape compose accepts for an environment entry, in list and mapping form (CR PR #50 major, DEV-10401)', () => {
     // A line regex missed quoted list items / quoted keys (CR PR #50) and
     // never saw a value on the line after its key or in a `|`/`>` block
-    // (DEV-10401). Parsing the YAML reads all of them as compose does.
+    // (DEV-10401). Parsing the YAML reads all of them as compose does, and
+    // the walk still reaches `x-` anchors, `<<` merges and `build.args`.
     const offenders = findSecretLiteralOffenders(
       [
+        'x-env: &env',
+        '  SHARED_TOKEN: hard-coded-secret',
         'services:',
         '  listed:',
+        '    build:',
+        '      args:',
+        '        - BUILD_TOKEN=hard-coded-secret',
         '    environment:',
         '      - "DATABASE_PASSWORD=hard-coded-secret"',
         "      - 'API_TOKEN=hard-coded-secret'",
@@ -407,6 +422,7 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '        ${OIDC_CLIENT_SECRET}',
         '  mapped:',
         '    environment:',
+        '      <<: *env',
         '      "DATABASE_PASSWORD": hard-coded-secret',
         "      'API_TOKEN': hard-coded-secret",
         '      SMTP_PASSWORD:',
@@ -423,16 +439,19 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       ].join('\n'),
     );
     expect(offenders).toEqual([
-      'listed.DATABASE_PASSWORD',
-      'listed.API_TOKEN',
-      'listed.SMTP_PASSWORD',
-      'listed.REDIS_URL',
-      'mapped.DATABASE_PASSWORD',
-      'mapped.API_TOKEN',
-      'mapped.SMTP_PASSWORD',
-      'mapped.SIGNING_PASSPHRASE',
-      'mapped.ENCRYPTION_KEY',
-      'mapped.HMAC_SECRET',
+      'x-env.SHARED_TOKEN',
+      'services.listed.build.args.BUILD_TOKEN',
+      'services.listed.environment.DATABASE_PASSWORD',
+      'services.listed.environment.API_TOKEN',
+      'services.listed.environment.SMTP_PASSWORD',
+      'services.listed.environment.REDIS_URL',
+      'services.mapped.environment.<<.SHARED_TOKEN',
+      'services.mapped.environment.DATABASE_PASSWORD',
+      'services.mapped.environment.API_TOKEN',
+      'services.mapped.environment.SMTP_PASSWORD',
+      'services.mapped.environment.SIGNING_PASSPHRASE',
+      'services.mapped.environment.ENCRYPTION_KEY',
+      'services.mapped.environment.HMAC_SECRET',
     ]);
   });
 });
