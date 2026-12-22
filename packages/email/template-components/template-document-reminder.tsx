@@ -13,6 +13,7 @@ export interface TemplateDocumentReminderProps {
   signDocumentLink: string;
   assetBaseUrl: string;
   role: RecipientRole;
+  isAwaitingCompletion?: boolean;
 }
 
 export const TemplateDocumentReminder = ({
@@ -21,6 +22,7 @@ export const TemplateDocumentReminder = ({
   signDocumentLink,
   assetBaseUrl,
   role,
+  isAwaitingCompletion = false,
 }: TemplateDocumentReminderProps) => {
   const { _ } = useLingui();
 
@@ -32,10 +34,17 @@ export const TemplateDocumentReminder = ({
 
       <Section>
         <Text className="mx-auto mb-0 max-w-[80%] text-center font-semibold text-lg text-primary">
-          <Trans>
-            Reminder: Please {_(actionVerb).toLowerCase()} your document
-            <br />"{documentName}"
-          </Trans>
+          {isAwaitingCompletion ? (
+            <Trans>
+              One step left to finish
+              <br />"{documentName}"
+            </Trans>
+          ) : (
+            <Trans>
+              Reminder: Please {_(actionVerb).toLowerCase()} your document
+              <br />"{documentName}"
+            </Trans>
+          )}
         </Text>
 
         <Text className="my-1 text-center text-base text-slate-400">
@@ -43,12 +52,18 @@ export const TemplateDocumentReminder = ({
         </Text>
 
         <Text className="my-1 text-center text-base text-slate-400">
-          {match(role)
-            .with(RecipientRole.SIGNER, () => <Trans>Continue by signing the document.</Trans>)
-            .with(RecipientRole.VIEWER, () => <Trans>Continue by viewing the document.</Trans>)
-            .with(RecipientRole.APPROVER, () => <Trans>Continue by approving the document.</Trans>)
-            .with(RecipientRole.CC, () => '')
-            .with(RecipientRole.ASSISTANT, () => <Trans>Continue by assisting with the document.</Trans>)
+          {match({ role, isAwaitingCompletion })
+            .with({ isAwaitingCompletion: true, role: RecipientRole.APPROVER }, () => (
+              <Trans>You filled in every field, but it isn't finished yet. Open it, press Approve and confirm.</Trans>
+            ))
+            .with({ isAwaitingCompletion: true }, () => (
+              <Trans>You filled in every field, but it isn't finished yet. Open it, press Complete and confirm.</Trans>
+            ))
+            .with({ role: RecipientRole.SIGNER }, () => <Trans>Continue by signing the document.</Trans>)
+            .with({ role: RecipientRole.VIEWER }, () => <Trans>Continue by viewing the document.</Trans>)
+            .with({ role: RecipientRole.APPROVER }, () => <Trans>Continue by approving the document.</Trans>)
+            .with({ role: RecipientRole.CC }, () => '')
+            .with({ role: RecipientRole.ASSISTANT }, () => <Trans>Continue by assisting with the document.</Trans>)
             .exhaustive()}
         </Text>
 
@@ -57,12 +72,13 @@ export const TemplateDocumentReminder = ({
             className="inline-flex items-center justify-center rounded-lg bg-brand-500 px-6 py-3 text-center font-medium text-black text-sm no-underline"
             href={signDocumentLink}
           >
-            {match(role)
-              .with(RecipientRole.SIGNER, () => <Trans>Sign Document</Trans>)
-              .with(RecipientRole.VIEWER, () => <Trans>View Document</Trans>)
-              .with(RecipientRole.APPROVER, () => <Trans>Approve Document</Trans>)
-              .with(RecipientRole.CC, () => '')
-              .with(RecipientRole.ASSISTANT, () => <Trans>Assist Document</Trans>)
+            {match({ role, isAwaitingCompletion })
+              .with({ isAwaitingCompletion: true }, () => <Trans>Finish Document</Trans>)
+              .with({ role: RecipientRole.SIGNER }, () => <Trans>Sign Document</Trans>)
+              .with({ role: RecipientRole.VIEWER }, () => <Trans>View Document</Trans>)
+              .with({ role: RecipientRole.APPROVER }, () => <Trans>Approve Document</Trans>)
+              .with({ role: RecipientRole.CC }, () => '')
+              .with({ role: RecipientRole.ASSISTANT }, () => <Trans>Assist Document</Trans>)
               .exhaustive()}
           </Button>
         </Section>

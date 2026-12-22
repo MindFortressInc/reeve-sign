@@ -1,6 +1,7 @@
 import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
 import type { TEnvelope } from '@documenso/lib/types/envelope';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { isRecipientAwaitingCompletion } from '@documenso/lib/utils/recipient-awaiting-completion';
 import { formatSigningLink, isRecipientExpired } from '@documenso/lib/utils/recipients';
 import { CopyTextButton } from '@documenso/ui/components/common/copy-text-button';
 import { SignatureIcon } from '@documenso/ui/icons/signature';
@@ -152,6 +153,36 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
               {envelope.status !== DocumentStatus.DRAFT &&
                 recipient.signingStatus === SigningStatus.NOT_SIGNED &&
                 !isRecipientExpired(recipient) &&
+                isRecipientAwaitingCompletion({
+                  recipient,
+                  envelopeFields: envelope.fields,
+                  internalVersion: envelope.internalVersion,
+                }) && (
+                  <PopoverHover
+                    trigger={
+                      <Badge variant="warning">
+                        <Clock className="mr-1 h-3 w-3" />
+                        <Trans>Filled in, not finished</Trans>
+                      </Badge>
+                    }
+                  >
+                    <p className="text-muted-foreground text-xs">
+                      <Trans>
+                        Every required field is filled in, but this recipient hasn't finished. The document isn't signed
+                        until they do.
+                      </Trans>
+                    </p>
+                  </PopoverHover>
+                )}
+
+              {envelope.status !== DocumentStatus.DRAFT &&
+                recipient.signingStatus === SigningStatus.NOT_SIGNED &&
+                !isRecipientExpired(recipient) &&
+                !isRecipientAwaitingCompletion({
+                  recipient,
+                  envelopeFields: envelope.fields,
+                  internalVersion: envelope.internalVersion,
+                }) &&
                 (recipient.expiresAt ? (
                   <PopoverHover
                     trigger={

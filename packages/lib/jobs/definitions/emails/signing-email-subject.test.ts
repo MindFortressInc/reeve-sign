@@ -3,7 +3,9 @@ import {
   DocumentDistributionMethod,
   DocumentSource,
   DocumentStatus,
+  FieldType,
   OrganisationType,
+  ReadStatus,
   RecipientRole,
   SendStatus,
   SigningStatus,
@@ -65,6 +67,7 @@ const RECIPIENT = {
   name: 'Nathan',
   token: 'recipient-token',
   role: RecipientRole.SIGNER,
+  readStatus: ReadStatus.OPENED,
   signingStatus: SigningStatus.NOT_SIGNED,
   sendStatus: SendStatus.SENT,
   sentAt: null,
@@ -83,10 +86,20 @@ const emailContext = (organisationType: OrganisationType) => ({
   replyToEmail: undefined,
 });
 
+const buildSignatureField = ({ inserted }: { inserted: boolean }) => ({
+  id: 1,
+  type: FieldType.SIGNATURE,
+  recipientId: RECIPIENT.id,
+  customText: '',
+  fieldMeta: null,
+  inserted,
+});
+
 const buildEnvelope = ({
   title = 'NDA',
   subject = null as string | null,
   source = DocumentSource.DOCUMENT as DocumentSource,
+  fields = [] as ReturnType<typeof buildSignatureField>[],
 } = {}) => ({
   id: 'envelope_1',
   secondaryId: 'document_42',
@@ -97,6 +110,7 @@ const buildEnvelope = ({
   source,
   internalVersion: 1,
   recipients: [RECIPIENT],
+  fields,
   team: TEAM,
   user: SENDER,
   documentMeta: {
@@ -225,6 +239,21 @@ describe('signing email default subject names the document (DEV-17161)', () => {
 
     it('an explicit subject still overrides the default', async () => {
       expect(await sendReminder(buildEnvelope({ subject: 'Sign {document.name}' }))).toBe('Reminder: Sign NDA');
+    });
+
+    // DEV-22603: a signer who filled in everything but never pressed Complete.
+    it('says one step is left when every field is filled in, even with an explicit subject', async () => {
+      const fields = [buildSignatureField({ inserted: true })];
+
+      expect(await sendReminder(buildEnvelope({ fields, subject: 'Sign {document.name}' }))).toBe(
+        'One step left: finish "NDA"',
+      );
+    });
+
+    it('keeps the usual reminder while a field is still empty', async () => {
+      const fields = [buildSignatureField({ inserted: false })];
+
+      expect(await sendReminder(buildEnvelope({ title: 'Lease 59', fields }))).toMatch(/^Reminder: .*"Lease 59"$/);
     });
   });
 

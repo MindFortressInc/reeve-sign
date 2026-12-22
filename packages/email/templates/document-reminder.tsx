@@ -16,6 +16,8 @@ export type DocumentReminderEmailTemplateProps = {
   assetBaseUrl?: string;
   customBody?: string;
   role: RecipientRole;
+  /** Every required field is filled in, but the recipient never finished. */
+  isAwaitingCompletion?: boolean;
 };
 
 export const DocumentReminderEmailTemplate = ({
@@ -25,13 +27,16 @@ export const DocumentReminderEmailTemplate = ({
   assetBaseUrl = 'http://localhost:3002',
   customBody,
   role = RecipientRole.SIGNER,
+  isAwaitingCompletion = false,
 }: DocumentReminderEmailTemplateProps) => {
   const { _ } = useLingui();
   const branding = useBranding();
 
   const action = _(RECIPIENT_ROLES_DESCRIPTION[role].actionVerb).toLowerCase();
 
-  const previewText = msg`Reminder to ${action} ${documentName}`;
+  const previewText = isAwaitingCompletion
+    ? msg`One step left to finish ${documentName}`
+    : msg`Reminder to ${action} ${documentName}`;
 
   const getAssetUrl = (path: string) => {
     return new URL(path, assetBaseUrl).toString();
@@ -58,6 +63,7 @@ export const DocumentReminderEmailTemplate = ({
                 signDocumentLink={signDocumentLink}
                 assetBaseUrl={assetBaseUrl}
                 role={role}
+                isAwaitingCompletion={isAwaitingCompletion}
               />
             </Section>
           </Container>

@@ -15,7 +15,7 @@ export const ADVANCED_FIELD_TYPES_WITH_OPTIONAL_SETTING: FieldType[] = [
 /**
  * Whether a field is required to be inserted.
  */
-export const isRequiredField = (field: Field) => {
+export const isRequiredField = (field: Pick<Field, 'type' | 'fieldMeta'>) => {
   // All fields without the optional metadata are assumed to be required.
   if (!ADVANCED_FIELD_TYPES_WITH_OPTIONAL_SETTING.includes(field.type)) {
     return true;

@@ -19,12 +19,17 @@ import { useEmbedSigningContext } from '~/components/embed/embed-signing-context
 import { BrandingLogo } from '~/components/general/branding-logo';
 
 import { BrandingLogoIcon } from '../branding-logo-icon';
+import { DocumentSigningOneStepLeftText, hasOneStepLeftText } from '../document-signing/document-signing-one-step-left';
 import { DocumentSigningRejectDialog } from '../document-signing/document-signing-reject-dialog';
 import { useRequiredEnvelopeSigningContext } from '../document-signing/envelope-signing-provider';
 import { EnvelopeSignerCompleteDialog } from './envelope-signing-complete-dialog';
 
 export const EnvelopeSignerHeader = () => {
-  const { envelopeData, envelope, recipientFieldsRemaining, recipient } = useRequiredEnvelopeSigningContext();
+  const { envelopeData, envelope, recipientFieldsRemaining, requiredRecipientFields, recipient } =
+    useRequiredEnvelopeSigningContext();
+
+  const isOneStepLeft =
+    recipientFieldsRemaining.length === 0 && requiredRecipientFields.length > 0 && hasOneStepLeftText(recipient.role);
 
   const isEmbedSigning = useEmbedSigningContext() !== null;
 
@@ -72,7 +77,11 @@ export const EnvelopeSignerHeader = () => {
       {/* Right side - Desktop content */}
       <div className="hidden items-center space-x-2 lg:flex">
         <p className="mr-2 flex-shrink-0 text-muted-foreground text-sm">
-          <Plural one="1 Field Remaining" other="# Fields Remaining" value={recipientFieldsRemaining.length} />
+          {isOneStepLeft ? (
+            <DocumentSigningOneStepLeftText role={recipient.role} />
+          ) : (
+            <Plural one="1 Field Remaining" other="# Fields Remaining" value={recipientFieldsRemaining.length} />
+          )}
         </p>
 
         <EnvelopeSignerCompleteDialog />

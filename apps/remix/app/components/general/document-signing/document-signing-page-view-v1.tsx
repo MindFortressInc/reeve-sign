@@ -12,7 +12,7 @@ import {
   ZTextFieldMeta,
 } from '@documenso/lib/types/field-meta';
 import type { CompletedField } from '@documenso/lib/types/fields';
-import { isFieldUnsignedAndRequired } from '@documenso/lib/utils/advanced-fields-helpers';
+import { isFieldUnsignedAndRequired, isRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
 import { validateFieldsInserted } from '@documenso/lib/utils/fields';
 import type { FieldWithSignatureAndFieldMeta } from '@documenso/prisma/types/field-with-signature-and-fieldmeta';
@@ -27,7 +27,7 @@ import type { Field } from '@prisma/client';
 import { FieldType, RecipientRole } from '@prisma/client';
 import { LucideChevronDown, LucideChevronUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useRevalidator } from 'react-router';
 import { match, P } from 'ts-pattern';
 
 import { DocumentSigningAttachmentsPopover } from '~/components/general/document-signing/document-signing-attachments-popover';
@@ -45,11 +45,13 @@ import { DocumentSigningRejectDialog } from '~/components/general/document-signi
 import { DocumentSigningSignatureField } from '~/components/general/document-signing/document-signing-signature-field';
 import { DocumentSigningTextField } from '~/components/general/document-signing/document-signing-text-field';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
+import { hasServerResponse } from '~/utils/has-server-response';
 import { getOptionalEmailDialogProps } from '~/utils/optional-signer-email';
 import { getSigningPageSender } from '~/utils/signing-sender';
 
 import { useRequiredDocumentSigningAuthContext } from './document-signing-auth-provider';
 import { DocumentSigningCompleteDialog } from './document-signing-complete-dialog';
+import { DocumentSigningOneStepLeft } from './document-signing-one-step-left';
 import { useRequiredDocumentSigningContext } from './document-signing-provider';
 import { DocumentSigningRecipientProvider } from './document-signing-recipient-provider';
 
@@ -82,6 +84,7 @@ export const DocumentSigningPageViewV1 = ({
     : false;
 
   const navigate = useNavigate();
+  const { revalidate } = useRevalidator();
   const analytics = useAnalytics();
 
   const [selectedSignerId, setSelectedSignerId] = useState<number | null>(allRecipients?.[0]?.id);
@@ -117,7 +120,19 @@ export const DocumentSigningPageViewV1 = ({
       ...(nextSigner?.email && nextSigner?.name ? { nextSigner } : {}),
     };
 
-    await completeDocumentWithToken(payload);
+    try {
+      await completeDocumentWithToken(payload);
+    } catch (err) {
+      // DEV-22603: if the server answered, reload the page data. A signer whose
+      // earlier attempt did go through is then sent to the completed page. Skipped
+      // when the server was never reached, since a failed reload would replace the page.
+      if (hasServerResponse(err)) {
+        await revalidate();
+      }
+
+      // The finish dialog shows the error.
+      throw err;
+    }
 
     analytics.capture('App: Recipient has completed signing', {
       signerId: recipient.id,
@@ -172,6 +187,9 @@ export const DocumentSigningPageViewV1 = ({
 
   const pendingFields = fieldsRequiringValidation.filter((field) => !field.inserted);
   const hasPendingFields = pendingFields.length > 0;
+
+  // Filling in the fields does not sign the document, so say what is left.
+  const isOneStepLeft = !hasPendingFields && isRecipientsTurn && fields.some(isRequiredField);
 
   return (
     <DocumentSigningRecipientProvider recipient={recipient} targetSigner={targetSigner}>
@@ -355,6 +373,8 @@ export const DocumentSigningPageViewV1 = ({
                     </Button>
                   ))}
               </div>
+
+              {isOneStepLeft && <DocumentSigningOneStepLeft role={recipient.role} className="mt-3" />}
 
               <div className="hidden group-data-[expanded]/document-widget:block md:block">
                 <p className="mt-2 text-muted-foreground text-sm">

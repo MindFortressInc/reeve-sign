@@ -64,7 +64,7 @@ test.describe('V2 envelope field insertion during signing', () => {
     await canvas.click({ position: { x, y } });
     await page.waitForTimeout(500);
 
-    await expect(page.getByText('0 Fields Remaining').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('One step left: press Complete to finish').first()).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Complete' }).click();
     await expect(page.getByRole('heading', { name: 'Are you sure?' })).toBeVisible();
@@ -197,7 +197,7 @@ test.describe('V2 envelope field insertion during signing', () => {
     }
 
     // All fields should now be complete.
-    await expect(page.getByText('0 Fields Remaining').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('One step left: press Complete to finish').first()).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Complete' }).click();
     await expect(page.getByRole('heading', { name: 'Are you sure?' })).toBeVisible();
