@@ -48,8 +48,15 @@ const fillEveryField = async (page: Page, recipient: SeededRecipient) => {
 };
 
 const pressCompleteAndConfirm = async (page: Page) => {
-  await page.getByRole('button', { name: 'Complete' }).click();
-  await page.getByRole('button', { name: 'Sign', exact: true }).click();
+  const signButton = page.getByRole('button', { name: 'Sign', exact: true });
+
+  // A click before the page is interactive does nothing, so press until the dialog opens.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Complete' }).click({ timeout: 2_000 });
+    await expect(signButton).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+
+  await signButton.click();
 };
 
 const getSigningStatus = async (recipient: SeededRecipient) => {
