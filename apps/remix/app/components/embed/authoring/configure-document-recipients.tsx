@@ -240,7 +240,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                       })}
                     >
                       <motion.div
-                        className={cn('flex items-end gap-2 pb-2', {
+                        className={cn('flex flex-wrap items-end gap-2 pb-2 sm:flex-nowrap', {
                           'border-destructive/50': errors?.signers?.[index],
                         })}
                       >
@@ -283,7 +283,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                           name={`signers.${index}.name`}
                           render={({ field }) => (
                             <FormItem
-                              className={cn('flex-1', {
+                              className={cn('flex-1 basis-full sm:basis-0', {
                                 'mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.name,
                               })}
                             >
@@ -308,7 +308,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                           name={`signers.${index}.email`}
                           render={({ field }) => (
                             <FormItem
-                              className={cn('flex-1', {
+                              className={cn('flex-1 basis-full sm:basis-0', {
                                 'mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.email,
                               })}
                             >
