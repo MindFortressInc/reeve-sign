@@ -251,7 +251,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                             render={({ field }) => (
                               <FormItem
                                 className={cn('flex w-16 flex-none items-center gap-x-1', {
-                                  'mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.signingOrder,
+                                  'sm:mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.signingOrder,
                                 })}
                               >
                                 <GripVertical className="h-5 w-5 flex-shrink-0 opacity-40" />
@@ -284,7 +284,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                           render={({ field }) => (
                             <FormItem
                               className={cn('flex-1 basis-full sm:basis-0', {
-                                'mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.name,
+                                'sm:mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.name,
                               })}
                             >
                               <FormLabel className="sr-only">
@@ -309,7 +309,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                           render={({ field }) => (
                             <FormItem
                               className={cn('flex-1 basis-full sm:basis-0', {
-                                'mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.email,
+                                'sm:mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.email,
                               })}
                             >
                               <FormLabel className="sr-only">
@@ -335,7 +335,7 @@ export const ConfigureDocumentRecipients = ({ control, isSubmitting }: Configure
                           render={({ field }) => (
                             <FormItem
                               className={cn('flex-none', {
-                                'mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.role,
+                                'sm:mb-6': errors?.signers?.[index] && !errors?.signers?.[index]?.role,
                               })}
                             >
                               <FormLabel className="sr-only">
