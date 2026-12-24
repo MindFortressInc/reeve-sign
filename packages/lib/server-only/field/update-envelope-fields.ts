@@ -13,7 +13,7 @@ import {
   partitionDanglingDependentsBySignedRecipient,
   validateFieldConditionRef,
 } from '../../utils/field-conditions';
-import { mapFieldToLegacyField } from '../../utils/fields';
+import { assertFieldTypeSupportedByEnvelope, mapFieldToLegacyField } from '../../utils/fields';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
@@ -125,6 +125,8 @@ export const updateEnvelopeFields = async ({
 
       const fieldType = field.type || originalField.type;
       const fieldMetaType = field.fieldMeta?.type || originalField.fieldMeta?.type;
+
+      assertFieldTypeSupportedByEnvelope(fieldType, freshEnvelope.internalVersion);
 
       // Not going to mess with V1 envelopes.
       if (

@@ -11,7 +11,7 @@ import { EnvelopeType } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { extractFieldCondition, validateFieldConditionRef } from '../../utils/field-conditions';
-import { mapFieldToLegacyField } from '../../utils/fields';
+import { assertFieldTypeSupportedByEnvelope, mapFieldToLegacyField } from '../../utils/fields';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { type BoundingBox, whiteoutRegions } from '../pdf/auto-place-fields';
@@ -160,6 +160,8 @@ export const createEnvelopeFields = async ({
         message: 'Recipient type cannot have fields, or they have already interacted with the document.',
       });
     }
+
+    assertFieldTypeSupportedByEnvelope(field.type, envelope.internalVersion);
 
     // A freshly-created field has no id yet, so it can only ever reference an
     // ALREADY-PERSISTED checkbox (the editor only offers fields with a real

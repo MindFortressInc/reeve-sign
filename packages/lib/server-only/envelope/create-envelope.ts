@@ -35,6 +35,7 @@ import { getFileServerSide } from '../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../universal/upload/put-file.server';
 import { extractDerivedDocumentMeta } from '../../utils/document';
 import { createDocumentAuthOptions, createRecipientAuthOptions } from '../../utils/document-auth';
+import { assertFieldTypeSupportedByEnvelope } from '../../utils/fields';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
 import { getTeamSettings } from '../team/get-team-settings';
@@ -421,6 +422,8 @@ export const createEnvelope = async ({
         });
 
         const recipientFieldsToCreate = (recipient.fields || []).map((field) => {
+          assertFieldTypeSupportedByEnvelope(field.type, internalVersion);
+
           let envelopeItemId = firstEnvelopeItem.id;
 
           if (field.documentDataId) {

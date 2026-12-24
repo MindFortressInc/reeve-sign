@@ -23,7 +23,7 @@ import { isDeepEqual } from 'remeda';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { resolveBulkFieldConditions } from '../../utils/field-conditions';
-import { mapFieldToLegacyField } from '../../utils/fields';
+import { assertFieldTypeSupportedByEnvelope, mapFieldToLegacyField } from '../../utils/fields';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
@@ -119,6 +119,8 @@ export const setFieldsForDocument = async ({
             message: `Recipient not found for field ${field.id}`,
           });
         }
+
+        assertFieldTypeSupportedByEnvelope(field.type, freshEnvelope.internalVersion);
 
         // Check whether the existing field can be modified.
         if (
