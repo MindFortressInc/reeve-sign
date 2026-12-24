@@ -28,6 +28,7 @@ import { SignFieldInitialsDialog } from '~/components/dialogs/sign-field-initial
 import { SignFieldNameDialog } from '~/components/dialogs/sign-field-name-dialog';
 import { SignFieldNumberDialog } from '~/components/dialogs/sign-field-number-dialog';
 import { SignFieldSignatureDialog } from '~/components/dialogs/sign-field-signature-dialog';
+import { SignFieldSignatureRemoveDialog } from '~/components/dialogs/sign-field-signature-remove-dialog';
 import { SignFieldTextDialog } from '~/components/dialogs/sign-field-text-dialog';
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
 import { EnvelopeSignerPageRenderer } from '~/components/general/envelope-signing/envelope-signer-page-renderer';
@@ -90,6 +91,7 @@ export const DocumentSigningPageViewV2 = () => {
       <SignFieldInitialsDialog.Root />
       <SignFieldDropdownDialog.Root />
       <SignFieldSignatureDialog.Root />
+      <SignFieldSignatureRemoveDialog.Root />
       <SignFieldCheckboxDialog.Root />
       <SignFieldFileUploadDialog.Root />
 
