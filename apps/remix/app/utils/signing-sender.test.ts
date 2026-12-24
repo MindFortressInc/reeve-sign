@@ -29,16 +29,6 @@ describe('getSigningPageSender (DEV-14926)', () => {
     ).toEqual({ senderName: 'Matt Rhodes', senderEmail: '(team@example.com)', onBehalfOf: true });
   });
 
-  it('shows the owner and their email when sender details are off', () => {
-    expect(
-      getSigningPageSender({
-        user,
-        team: { name: 'MindFortress', teamEmail: null },
-        organisationType,
-        includeSenderDetails: false,
-      }),
-    ).toEqual({ senderName: 'Matt Rhodes', senderEmail: '(matt@example.com)', onBehalfOf: false });
-  });
 
   it('renders an empty name for an owner without one', () => {
     expect(
@@ -60,6 +50,41 @@ describe('getSigningPageSender in a personal org (DEV-15103)', () => {
         team: { name: 'Personal Team', teamEmail: { email: 'team@example.com' } },
         organisationType: OrganisationType.PERSONAL,
         includeSenderDetails: true,
+      }),
+    ).toEqual({ senderName: 'Matt Rhodes', senderEmail: '(matt@example.com)', onBehalfOf: false });
+  });
+});
+
+describe('getSigningPageSender with sender details off (DEV-15139)', () => {
+  it('names the team, as the invite email does', () => {
+    expect(
+      getSigningPageSender({
+        user,
+        team: { name: 'MindFortress', teamEmail: null },
+        organisationType,
+        includeSenderDetails: false,
+      }),
+    ).toEqual({ senderName: 'MindFortress', senderEmail: '', onBehalfOf: false });
+  });
+
+  it('shows the team email beside the team when the team has one', () => {
+    expect(
+      getSigningPageSender({
+        user,
+        team: { name: 'MindFortress', teamEmail: { email: 'team@example.com' } },
+        organisationType,
+        includeSenderDetails: false,
+      }),
+    ).toEqual({ senderName: 'MindFortress', senderEmail: '(team@example.com)', onBehalfOf: false });
+  });
+
+  it('falls back to the owner and their email without a team', () => {
+    expect(
+      getSigningPageSender({
+        user,
+        team: null,
+        organisationType,
+        includeSenderDetails: false,
       }),
     ).toEqual({ senderName: 'Matt Rhodes', senderEmail: '(matt@example.com)', onBehalfOf: false });
   });
