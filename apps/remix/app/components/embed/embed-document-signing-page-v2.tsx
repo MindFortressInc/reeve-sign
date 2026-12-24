@@ -38,6 +38,11 @@ export const EmbedSignDocumentV2ClientPage = ({
   const [isNameLocked, setIsNameLocked] = useState(false);
   const [isEmailLocked, setIsEmailLocked] = useState(envelope.type === EnvelopeType.DOCUMENT && !!email);
 
+  // Every message to the parent targets `*` (DEV-20653): embedders are arbitrary
+  // customer sites and no per-embed origin is configured (see `frame-ancestors *`
+  // in server/security-headers.ts), so there is no known origin to restrict to.
+  // The framing page built the embed URL, so it already holds the token that
+  // opens this view.
   const onDocumentCompleted = (data: {
     token: string;
     documentId: number;
@@ -80,10 +85,6 @@ export const EmbedSignDocumentV2ClientPage = ({
   };
 
   const onFieldSigned = (data: { fieldId?: number; value?: string; isBase64?: boolean }) => {
-    // The target origin stays `*` (DEV-20653): embedders are arbitrary customer
-    // sites and no per-embed origin is configured (see `frame-ancestors *` in
-    // server/security-headers.ts), so there is no known origin to restrict to.
-    // The framing page already holds the recipient's signing token.
     if (window.parent) {
       window.parent.postMessage(
         {
