@@ -29,7 +29,6 @@ describe('getSigningPageSender (DEV-14926)', () => {
     ).toEqual({ senderName: 'Matt Rhodes', senderEmail: '(team@example.com)', onBehalfOf: true });
   });
 
-
   it('renders an empty name for an owner without one', () => {
     expect(
       getSigningPageSender({
