@@ -120,7 +120,9 @@ export const setFieldsForDocument = async ({
           });
         }
 
-        assertFieldTypeSupportedByEnvelope(field.type, freshEnvelope.internalVersion);
+        if (existing?.type !== field.type) {
+          assertFieldTypeSupportedByEnvelope(field.type, freshEnvelope.internalVersion);
+        }
 
         // Check whether the existing field can be modified.
         if (

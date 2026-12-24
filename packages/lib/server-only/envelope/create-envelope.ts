@@ -212,6 +212,10 @@ export const createEnvelope = async ({
     });
   }
 
+  for (const field of (data.recipients ?? []).flatMap((recipient) => recipient.fields ?? [])) {
+    assertFieldTypeSupportedByEnvelope(field.type, internalVersion);
+  }
+
   let envelopeItems = data.envelopeItems;
 
   // Todo: Envelopes - Remove
@@ -422,8 +426,6 @@ export const createEnvelope = async ({
         });
 
         const recipientFieldsToCreate = (recipient.fields || []).map((field) => {
-          assertFieldTypeSupportedByEnvelope(field.type, internalVersion);
-
           let envelopeItemId = firstEnvelopeItem.id;
 
           if (field.documentDataId) {
