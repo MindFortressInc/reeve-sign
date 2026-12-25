@@ -454,6 +454,56 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       'services.mapped.environment.HMAC_SECRET',
     ]);
   });
+
+  it('flags a secret-shaped key whose value carries an explicit YAML type tag (DEV-10401)', () => {
+    // These tags parse to a Uint8Array / Date / Set, not to a mapping or list.
+    const offenders = findSecretLiteralOffenders(
+      [
+        'services:',
+        '  app:',
+        '    environment:',
+        '      API_TOKEN: !!binary aGFyZC1jb2RlZC1zZWNyZXQ=',
+        '      SMTP_PASSWORD: !!timestamp 2026-12-25',
+        '      SIGNING_PASSPHRASE: !!set { hard-coded-secret }',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual([
+      'services.app.environment.API_TOKEN',
+      'services.app.environment.SMTP_PASSWORD',
+      'services.app.environment.SIGNING_PASSPHRASE',
+    ]);
+  });
+
+  it('flags a secret assignment inside a string whose own key does not look secret (DEV-10401)', () => {
+    const offenders = findSecretLiteralOffenders(
+      [
+        'configs:',
+        '  app:',
+        '    content: |',
+        '      PORT=3000',
+        '      API_TOKEN=hard-coded-secret',
+        '      "SMTP_PASSWORD": "hard-coded-secret",',
+        '      REDIS_URL=${REDIS_URL}hard-coded-secret',
+        '      NEXTAUTH_SECRET=${NEXTAUTH_SECRET}',
+        '      "OIDC_CLIENT_SECRET": "${OIDC_CLIENT_SECRET}",',
+        '      ENCRYPTION_KEY=',
+        '      LOG_LEVEL=info',
+        'services:',
+        '  app:',
+        // Folded: the parsed string has no line breaks left to split on.
+        '    command: >',
+        '      HMAC_SECRET=${HMAC_SECRET}',
+        '      DATABASE_PASSWORD=hard-coded-secret',
+        '      ./start.sh',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual([
+      'configs.app.content.API_TOKEN',
+      'configs.app.content.SMTP_PASSWORD',
+      'configs.app.content.REDIS_URL',
+      'services.app.command.DATABASE_PASSWORD',
+    ]);
+  });
 });
 
 describe('compose ${...} interpolation grammar (DEV-9828, folded into DEV-7617)', () => {
