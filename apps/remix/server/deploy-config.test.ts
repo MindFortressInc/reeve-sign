@@ -193,16 +193,19 @@ const SECRET_SHAPED_NAME =
 
 // Names of the secret-shaped `NAME=value` / `NAME: value` assignments written
 // inside `text` (an env file under `configs.*.content`, a script under
-// `command`) whose value is anything but one interpolation ref. Matches after
-// any whitespace or quote, not only at a line start: a folded (`>`) or plain
-// multi-line string has already lost its line breaks once parsed.
+// `command`) whose value is anything but one interpolation ref. Matches
+// anywhere but inside a `$NAME` / `${NAME...}` ref, not only at a line start: a
+// folded (`>`) or plain multi-line string has lost its line breaks once parsed.
 function findEmbeddedSecretNames(text: string): string[] {
   const names: string[] = [];
-  for (const match of text.matchAll(/(?<![^\s"'])([A-Z][A-Z0-9_]*)["']?[ \t]*[:=][ \t]*["']?(?=\S)/g)) {
+  for (const match of text.matchAll(/(?<![\w${])([A-Z][A-Z0-9_]*)["']?[ \t]*[:=][ \t]*(["']?)(?=\S)/g)) {
     const rest = text.slice(match.index + match[0].length);
     const end = matchInterpolationEnd(rest, 0);
-    // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`.
-    const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && /^["',;]*(?:\s|$)/.test(rest.slice(end));
+    const tail = rest.slice(end);
+    // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`,
+    // and a quoted value must close right there.
+    const isClosed = tail.startsWith(match[2]) && /^["',;]*(?:\s|$)/.test(tail);
+    const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && isClosed;
     if (SECRET_SHAPED_NAME.test(match[1]) && !isRef) {
       names.push(match[1]);
     }
@@ -222,10 +225,11 @@ function findSecretLiteralOffenders(composeText: string): string[] {
     if (typeof node !== 'object' || node === null) {
       return;
     }
+    const isEnvList = Array.isArray(node) && /(?:^|\.)(?:environment|args)\.$/.test(path);
     for (const [key, child] of Object.entries(node)) {
-      // A `NAME=value` list item splits at its first `=`; a bare `NAME` item
-      // (like a null mapping value) passes the host env through: no literal.
-      const eq = Array.isArray(node) && typeof child === 'string' ? child.indexOf('=') : -1;
+      // An env list's `NAME=value` item splits at its first `=`; a bare `NAME`
+      // item (like a null mapping value) passes the host env through: no literal.
+      const eq = isEnvList && typeof child === 'string' ? child.indexOf('=') : -1;
       const name = eq === -1 ? key : String(child).slice(0, eq);
       const value: unknown = eq === -1 ? child : String(child).slice(eq + 1);
       // Only a plain mapping or list has entries to walk: a `!!binary`,
@@ -505,6 +509,7 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '      API_TOKEN=hard-coded-secret',
         '      "SMTP_PASSWORD": "hard-coded-secret",',
         '      REDIS_URL=${REDIS_URL}hard-coded-secret',
+        '      SIGNING_PASSPHRASE="${SIGNING_PASSPHRASE} hard-coded-secret"',
         '      NEXTAUTH_SECRET=${NEXTAUTH_SECRET}',
         '      "OIDC_CLIENT_SECRET": "${OIDC_CLIENT_SECRET}",',
         '      ENCRYPTION_KEY=',
@@ -522,8 +527,26 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       'configs.app.content.API_TOKEN',
       'configs.app.content.SMTP_PASSWORD',
       'configs.app.content.REDIS_URL',
+      'configs.app.content.SIGNING_PASSPHRASE',
       'services.app.command.DATABASE_PASSWORD',
     ]);
+  });
+
+  it('reads a command list item as a script and never echoes its text (DEV-10401)', () => {
+    const offenders = findSecretLiteralOffenders(
+      [
+        'services:',
+        '  app:',
+        '    command:',
+        '      - |',
+        '        curl -u user:hard-coded-secret https://example.com',
+        '        API_TOKEN=hard-coded-secret ./start.sh',
+        '      - |',
+        '        export NEXTAUTH_SECRET=${NEXTAUTH_SECRET}',
+        '        exec ./start.sh',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual(['services.app.command.0.API_TOKEN']);
   });
 });
 
