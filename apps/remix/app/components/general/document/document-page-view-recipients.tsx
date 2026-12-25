@@ -172,6 +172,12 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
                         until they do.
                       </Trans>
                     </p>
+
+                    {recipient.expiresAt && (
+                      <p className="mt-1 text-muted-foreground text-xs">
+                        <Trans>Expires {i18n.date(recipient.expiresAt, DateTime.DATETIME_MED)}</Trans>
+                      </p>
+                    )}
                   </PopoverHover>
                 )}
 

@@ -139,3 +139,22 @@ test('[DEV-22603]: the sender sees that a signer filled in everything but did no
   await expect(page.getByText('Filled in, not finished')).toBeVisible();
   expect(await getSigningStatus(recipient)).toBe(SigningStatus.NOT_SIGNED);
 });
+
+test('[DEV-22603]: the sender still sees when the link of a signer who did not finish expires', async ({ page }) => {
+  const { user, team, document, recipient } = await seedDocument();
+
+  await prisma.field.updateMany({ where: { recipientId: recipient.id }, data: { inserted: true } });
+  await prisma.recipient.update({
+    where: { id: recipient.id },
+    data: { expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+  });
+
+  await apiSignin({ page, email: user.email, redirectPath: `/t/${team.url}/documents/${document.id}` });
+
+  // A hover before the page is interactive does nothing, so hover until the popover opens.
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await page.getByText('Filled in, not finished').hover({ timeout: 2_000 });
+    await expect(page.getByText(/^Expires /)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+});
