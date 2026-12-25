@@ -10,13 +10,13 @@ import { signSignaturePad } from '../fixtures/signature';
 /**
  * DEV-22603: a signer can fill in every field and leave without finishing.
  * These drive the V1 signing page, which every document Reeve makes from an
- * uploaded PDF opens in.
+ * uploaded PDF opens in, unless a test asks for V2.
  */
 
 const COMPLETE_ROUTE = '**/api/trpc/recipient.completeDocumentWithToken*';
 const ONE_STEP_LEFT = 'One step left: press Complete to finish';
 
-const seedDocument = async () => {
+const seedDocument = async (options: Partial<Parameters<typeof seedPendingDocumentWithFullFields>[0]> = {}) => {
   const { user, team } = await seedUser();
 
   const { document, recipients } = await seedPendingDocumentWithFullFields({
@@ -25,6 +25,7 @@ const seedDocument = async () => {
     recipients: ['unfinished-signer@example.com'],
     recipientsCreateOptions: [{ name: 'Test Signer' }],
     fields: [FieldType.SIGNATURE, FieldType.DATE],
+    ...options,
   });
 
   return { user, team, document, recipient: recipients[0] };
@@ -99,6 +100,30 @@ test('[DEV-22603]: a signer who already finished elsewhere is sent to the comple
 
   await pressCompleteAndConfirm(page);
   await page.waitForURL(`/sign/${recipient.token}/complete`);
+});
+
+test('[DEV-22603]: a V2 signer who already finished elsewhere is sent to the completed page, not shown an error', async ({
+  page,
+  context,
+}) => {
+  // V2 fills in the date itself, so finishing is the only step left.
+  const { recipient } = await seedDocument({
+    fields: [FieldType.DATE],
+    updateDocumentOptions: { internalVersion: 2 },
+  });
+
+  await page.goto(`/sign/${recipient.token}`);
+  await expect(page.getByText(ONE_STEP_LEFT).first()).toBeVisible();
+
+  const otherTab = await context.newPage();
+  await otherTab.goto(`/sign/${recipient.token}`);
+  await pressCompleteAndConfirm(otherTab);
+  await otherTab.waitForURL(`/sign/${recipient.token}/complete`);
+
+  await pressCompleteAndConfirm(page);
+  await page.waitForURL(`/sign/${recipient.token}/complete`);
+  await expect(page.getByText('Document Signed')).toBeVisible();
+  await expect(page.getByText('Something went wrong')).toHaveCount(0);
 });
 
 test('[DEV-22603]: the sender sees that a signer filled in everything but did not finish', async ({ page }) => {

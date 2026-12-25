@@ -13,6 +13,7 @@ import { useMemo } from 'react';
 import { useNavigate, useRevalidator, useSearchParams } from 'react-router';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
+import { hasServerResponse } from '~/utils/has-server-response';
 
 import { DocumentSigningCompleteDialog } from '../document-signing/document-signing-complete-dialog';
 import { useRequiredEnvelopeSigningContext } from '../document-signing/envelope-signing-provider';
@@ -125,15 +126,18 @@ export const EnvelopeSignerCompleteDialog = () => {
       const error = AppError.parseError(err);
 
       if (error.code !== AppErrorCode.TWO_FACTOR_AUTH_FAILED) {
-        toast({
-          title: t`Something went wrong`,
-          description: t`We were unable to submit this document at this time. Please try again later.`,
-          variant: 'destructive',
-        });
-
         onDocumentError?.();
+
+        // DEV-22603: if the server answered, reload the page data. A signer whose
+        // earlier attempt did go through is then sent to the completed page. Skipped
+        // when the server was never reached, since a failed reload would replace the page.
+        if (hasServerResponse(err)) {
+          await revalidate();
+        }
       }
 
+      // The finish dialog shows the error. A toast would follow a signer who already
+      // finished onto the completed page.
       throw err;
     }
   };
