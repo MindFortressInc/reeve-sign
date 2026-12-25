@@ -12,8 +12,8 @@ type SigningPageSenderOptions = {
  * continues `on behalf of "<team>"`.
  *
  * Mirrors the invite email: on-behalf-of only for ORGANISATION orgs with sender
- * details on (the setting defaults on for personal orgs too), and the name is
- * always the owner's.
+ * details on (the setting defaults on for personal orgs too). With sender
+ * details off, an ORGANISATION org names the team instead of the owner.
  */
 export const getSigningPageSender = ({
   user,
@@ -22,10 +22,16 @@ export const getSigningPageSender = ({
   includeSenderDetails,
 }: SigningPageSenderOptions) => {
   const senderName = user.name ?? '';
-  const onBehalfOf = includeSenderDetails && organisationType === OrganisationType.ORGANISATION;
+  const isOrganisation = organisationType === OrganisationType.ORGANISATION;
+  const onBehalfOf = includeSenderDetails && isOrganisation;
+  const teamEmail = team?.teamEmail?.email ? `(${team.teamEmail.email})` : '';
 
   if (onBehalfOf) {
-    return { senderName, senderEmail: team?.teamEmail?.email ? `(${team.teamEmail.email})` : '', onBehalfOf };
+    return { senderName, senderEmail: teamEmail, onBehalfOf };
+  }
+
+  if (isOrganisation && team) {
+    return { senderName: team.name, senderEmail: teamEmail, onBehalfOf };
   }
 
   return { senderName, senderEmail: `(${user.email})`, onBehalfOf };
