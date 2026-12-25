@@ -4,6 +4,7 @@ import type { TSignEnvelopeFieldValue } from '@documenso/trpc/server/envelope-ro
 import { FieldType } from '@prisma/client';
 
 import { SignFieldSignatureDialog } from '~/components/dialogs/sign-field-signature-dialog';
+import { SignFieldSignatureRemoveDialog } from '~/components/dialogs/sign-field-signature-remove-dialog';
 
 type HandleSignatureFieldClickOptions = {
   field: TFieldSignature;
@@ -26,6 +27,12 @@ export const handleSignatureFieldClick = async (
   }
 
   if (field.inserted) {
+    const isRemoveConfirmed = await SignFieldSignatureRemoveDialog.call({});
+
+    if (!isRemoveConfirmed) {
+      return null;
+    }
+
     return {
       type: FieldType.SIGNATURE,
       value: null,
