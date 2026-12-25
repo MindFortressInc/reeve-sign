@@ -108,6 +108,10 @@ export const createEnvelopeFields = async ({
     });
   }
 
+  for (const field of fields) {
+    assertFieldTypeSupportedByEnvelope(field.type, envelope.internalVersion);
+  }
+
   const hasPlaceholderFields = fields.some((field) => isPlaceholderPosition(field));
 
   /*
@@ -160,8 +164,6 @@ export const createEnvelopeFields = async ({
         message: 'Recipient type cannot have fields, or they have already interacted with the document.',
       });
     }
-
-    assertFieldTypeSupportedByEnvelope(field.type, envelope.internalVersion);
 
     // A freshly-created field has no id yet, so it can only ever reference an
     // ALREADY-PERSISTED checkbox (the editor only offers fields with a real

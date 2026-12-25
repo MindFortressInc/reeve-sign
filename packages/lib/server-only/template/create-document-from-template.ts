@@ -47,6 +47,7 @@ import {
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { remapFieldConditionReferences } from '../../utils/field-conditions';
+import { assertFieldTypeSupportedByEnvelope } from '../../utils/fields';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId } from '../envelope/increment-id';
@@ -379,6 +380,10 @@ export const createDocumentFromTemplate = async ({
     throw new AppError(AppErrorCode.INVALID_BODY, {
       message: 'Template must have at least 1 envelope item',
     });
+  }
+
+  for (const field of template.recipients.flatMap((recipient) => recipient.fields)) {
+    assertFieldTypeSupportedByEnvelope(field.type, template.internalVersion);
   }
 
   const settings = await getTeamSettings({

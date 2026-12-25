@@ -126,7 +126,7 @@ export const updateEnvelopeFields = async ({
       const fieldType = field.type || originalField.type;
       const fieldMetaType = field.fieldMeta?.type || originalField.fieldMeta?.type;
 
-      if (field.type) {
+      if (field.type !== undefined && field.type !== originalField.type) {
         assertFieldTypeSupportedByEnvelope(field.type, freshEnvelope.internalVersion);
       }
 

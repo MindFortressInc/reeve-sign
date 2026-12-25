@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { createEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/create-embedding-presign-token';
 import { setupI18n } from '@lingui/core';
+import { EnvelopeType, FieldType, RecipientRole } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // DEV-20496: the three embed update mutations only accept a presign token
@@ -8,17 +9,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // one; only its database and the writes it would hand off to are stubbed, and
 // the first write is a sentinel so a test can tell it got past the token.
 
-const { apiTokenFindFirstMock, getApiTokenByTokenMock, updateEnvelopeMock, getEnvelopeWhereInputMock } = vi.hoisted(
-  () => ({
-    apiTokenFindFirstMock: vi.fn(),
-    getApiTokenByTokenMock: vi.fn(),
-    updateEnvelopeMock: vi.fn(),
-    getEnvelopeWhereInputMock: vi.fn(),
-  }),
-);
+const {
+  apiTokenFindFirstMock,
+  envelopeFindFirstMock,
+  getApiTokenByTokenMock,
+  updateEnvelopeMock,
+  getEnvelopeWhereInputMock,
+} = vi.hoisted(() => ({
+  apiTokenFindFirstMock: vi.fn(),
+  envelopeFindFirstMock: vi.fn(),
+  getApiTokenByTokenMock: vi.fn(),
+  updateEnvelopeMock: vi.fn(),
+  getEnvelopeWhereInputMock: vi.fn(),
+}));
 
 vi.mock('@documenso/prisma', () => ({
-  prisma: { apiToken: { findFirst: apiTokenFindFirstMock }, envelope: { findFirst: vi.fn() } },
+  prisma: { apiToken: { findFirst: apiTokenFindFirstMock }, envelope: { findFirst: envelopeFindFirstMock } },
 }));
 vi.mock('@documenso/lib/server-only/public-api/get-api-token-by-token', () => ({
   getApiTokenByToken: getApiTokenByTokenMock,
@@ -161,4 +167,52 @@ describe.each(cases)('$name', (testCase) => {
       expect.objectContaining({ userId: API_TOKEN.userId, teamId: API_TOKEN.teamId }),
     );
   });
+});
+
+it.each(['document', 'template', 'envelope'] as const)('rejects a new V1 upload before updating the %s', async (kind) => {
+  vi.clearAllMocks();
+  apiTokenFindFirstMock.mockResolvedValue(API_TOKEN);
+  getApiTokenByTokenMock.mockResolvedValue(API_TOKEN);
+  getEnvelopeWhereInputMock.mockResolvedValue({ envelopeWhereInput: { id: 'envelope_org_a' } });
+  envelopeFindFirstMock.mockResolvedValue({
+    id: 'envelope_org_a',
+    type: EnvelopeType.DOCUMENT,
+    internalVersion: 1,
+    fields: [],
+    envelopeItems: [{ id: 'item_1', title: 'NDA', order: 1 }],
+    team: { organisation: { organisationClaim: { envelopeItemCount: 1 } } },
+  });
+  updateEnvelopeMock.mockRejectedValue(new AppError(AppErrorCode.NOT_FOUND, { message: SENTINEL }));
+
+  const recipient = { email: 'signer@example.com', name: 'Signer', role: RecipientRole.SIGNER };
+  const field = { type: FieldType.FILE_UPLOAD, envelopeItemId: 'item_1', width: 20, height: 10 } as const;
+  const recipients = [{ ...recipient, fields: [{ ...field, pageNumber: 1, pageX: 10, pageY: 10 }] }];
+  const form = envelopeForm('envelope_org_a');
+  form.set(
+    'payload',
+    JSON.stringify({
+      envelopeId: 'envelope_org_a',
+      data: {
+        title: 'Changed title',
+        envelopeItems: [{ id: 'item_1', title: 'NDA', order: 1 }],
+        recipients: [{ ...recipient, fields: [{ ...field, page: 1, positionX: 10, positionY: 10 }] }],
+        attachments: [],
+      },
+    }),
+  );
+
+  const calls = {
+    document: async () =>
+      await callerWith(await mint('documentId:7')).updateDocument({ documentId: 7, title: 'Changed title', recipients }),
+    template: async () =>
+      await callerWith(await mint('templateId:7')).updateTemplate({ templateId: 7, title: 'Changed title', recipients }),
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    envelope: async () => await callerWith(await mint('envelopeId:envelope_org_a')).updateEnvelope(form as never),
+  };
+
+  const err = await errorOf(calls[kind]());
+
+  expect(err.code).toBe(AppErrorCode.INVALID_REQUEST);
+  expect(err.message).toMatch(/FILE_UPLOAD.*V2 envelopes/);
+  expect(updateEnvelopeMock).not.toHaveBeenCalled();
 });

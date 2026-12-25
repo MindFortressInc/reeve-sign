@@ -113,7 +113,7 @@ export const setFieldsForTemplate = async ({ userId, teamId, id, fields }: SetFi
           });
         }
 
-        if (existing?.type !== field.type) {
+        if (!existing || existing.type !== field.type || existing.envelopeItemId !== field.envelopeItemId) {
           assertFieldTypeSupportedByEnvelope(field.type, freshEnvelope.internalVersion);
         }
 
