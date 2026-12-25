@@ -8,7 +8,7 @@ import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
 type AssertEmbeddingFieldTypesOptions = {
   id: EnvelopeIdOptions;
-  type?: EnvelopeType;
+  type?: EnvelopeType | null;
   userId: number;
   teamId: number;
   recipients: {

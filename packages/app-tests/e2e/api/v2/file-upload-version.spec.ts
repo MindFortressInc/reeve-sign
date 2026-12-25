@@ -57,16 +57,18 @@ for (const internalVersion of [1, 2] as const) {
 
 test('validates inline V1 document fields before reading the PDF', async ({ request }) => {
   const { headers } = await seedAuthor();
-  const response = await request.post(`${baseUrl}/document/create`, {
-    headers,
-    multipart: {
-      file: new File(['invalid PDF'], 'invalid.pdf', { type: 'application/pdf' }),
-      payload: JSON.stringify({
-        title: 'V1 file upload',
-        recipients: [{ email: 'signer@example.com', name: 'Signer', role: RecipientRole.SIGNER, fields: [uploadField] }],
-      }),
-    },
-  });
+  const formData = new FormData();
+
+  formData.append('file', new File(['invalid PDF'], 'invalid.pdf', { type: 'application/pdf' }));
+  formData.append(
+    'payload',
+    JSON.stringify({
+      title: 'V1 file upload',
+      recipients: [{ email: 'signer@example.com', name: 'Signer', role: RecipientRole.SIGNER, fields: [uploadField] }],
+    }),
+  );
+
+  const response = await request.post(`${baseUrl}/document/create`, { headers, multipart: formData });
 
   expect(response.status()).toBe(400);
   expect(await response.text()).toMatch(unsupported);
