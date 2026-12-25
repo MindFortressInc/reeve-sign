@@ -191,6 +191,25 @@ function isInterpolationRef(value: string): boolean {
 const SECRET_SHAPED_NAME =
   /(SECRET|PASSWORD|PASSPHRASE|TOKEN|API_KEY|DSN|ACCESS_KEY|ENCRYPTION|CREDENTIAL|(?:DATABASE|REDIS|SMTP)_URL$|_KEY$)/;
 
+// Names of the secret-shaped `NAME=value` / `NAME: value` assignments written
+// inside `text` (an env file under `configs.*.content`, a script under
+// `command`) whose value is anything but one interpolation ref. Matches after
+// any whitespace or quote, not only at a line start: a folded (`>`) or plain
+// multi-line string has already lost its line breaks once parsed.
+function findEmbeddedSecretNames(text: string): string[] {
+  const names: string[] = [];
+  for (const match of text.matchAll(/(?<![^\s"'])([A-Z][A-Z0-9_]*)["']?[ \t]*[:=][ \t]*["']?(?=\S)/g)) {
+    const rest = text.slice(match.index + match[0].length);
+    const end = matchInterpolationEnd(rest, 0);
+    // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`.
+    const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && /^["',;]*(?:\s|$)/.test(rest.slice(end));
+    if (SECRET_SHAPED_NAME.test(match[1]) && !isRef) {
+      names.push(match[1]);
+    }
+  }
+  return names;
+}
+
 // DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
 // resolution erases the `:?` messages and `:-` defaults this check must see --
 // so quoted, next-line and block (`|`/`>`) values are read as compose reads
@@ -209,14 +228,16 @@ function findSecretLiteralOffenders(composeText: string): string[] {
       const eq = Array.isArray(node) && typeof child === 'string' ? child.indexOf('=') : -1;
       const name = eq === -1 ? key : String(child).slice(0, eq);
       const value: unknown = eq === -1 ? child : String(child).slice(eq + 1);
-      if (typeof value === 'object' && value !== null) {
+      // Only a plain mapping or list has entries to walk: a `!!binary`,
+      // `!!timestamp` or `!!set` value is a JS object too, but a literal.
+      if (Array.isArray(value) || Object.prototype.toString.call(value) === '[object Object]') {
         visit(value, `${path}${name}.`);
-      } else if (
-        value !== null &&
-        SECRET_SHAPED_NAME.test(name) &&
-        (typeof value !== 'string' || !isInterpolationRef(value.trim()))
-      ) {
-        offenders.push(path + name);
+      } else if (SECRET_SHAPED_NAME.test(name)) {
+        if (value !== null && (typeof value !== 'string' || !isInterpolationRef(value.trim()))) {
+          offenders.push(path + name);
+        }
+      } else if (typeof value === 'string') {
+        offenders.push(...findEmbeddedSecretNames(value).map((embedded) => `${path}${key}.${embedded}`));
       }
     }
   };
