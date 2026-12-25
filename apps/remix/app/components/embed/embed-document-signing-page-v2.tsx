@@ -38,6 +38,9 @@ export const EmbedSignDocumentV2ClientPage = ({
   const [isNameLocked, setIsNameLocked] = useState(false);
   const [isEmailLocked, setIsEmailLocked] = useState(envelope.type === EnvelopeType.DOCUMENT && !!email);
 
+  // Every message to the parent targets `*` (DEV-20653): embedders are arbitrary
+  // customer sites and no per-embed origin is configured (see `frame-ancestors *`
+  // in server/security-headers.ts), so there is no known origin to restrict to.
   const onDocumentCompleted = (data: {
     token: string;
     documentId: number;
