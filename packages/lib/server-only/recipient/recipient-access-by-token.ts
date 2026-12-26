@@ -24,7 +24,7 @@ export const hasRecipientAccessByToken = async ({ token, userId }: { token: stri
           userId: true,
           status: true,
           completedAt: true,
-          directLink: { select: { directTemplateRecipientId: true } },
+          directLink: { select: { directTemplateRecipientId: true, enabled: true } },
         },
       },
     },
@@ -37,7 +37,7 @@ export const hasRecipientAccessByToken = async ({ token, userId }: { token: stri
   const { envelope } = recipient;
 
   // The direct link page reads the template with this placeholder recipient's token.
-  if (envelope.directLink?.directTemplateRecipientId === recipient.id) {
+  if (envelope.directLink?.enabled && envelope.directLink.directTemplateRecipientId === recipient.id) {
     return (
       userId !== undefined ||
       !isDirectLinkAccountRequired({ documentAuth: envelope.authOptions, recipientAuth: recipient.authOptions })

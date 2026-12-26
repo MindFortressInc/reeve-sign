@@ -218,7 +218,8 @@ for (const internalVersion of [1, 2] as const) {
 
     const { token } = await prisma.recipient.update({
       where: { id: template.directLink?.directTemplateRecipientId },
-      data: { authOptions: createRecipientAuthOptions({ accessAuth: ['ACCOUNT'], actionAuth: [] }) },
+      // The seeded token is only five digits, too short to be unique across tests.
+      data: { token: nanoid(), authOptions: createRecipientAuthOptions({ accessAuth: ['ACCOUNT'], actionAuth: [] }) },
     });
 
     const { id: envelopeItemId } = await prisma.envelopeItem.findFirstOrThrow({ where: { envelopeId: template.id } });

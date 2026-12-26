@@ -72,7 +72,7 @@ describe('hasRecipientAccessByToken (DEV-23388)', () => {
   it('a direct link needs any account, whether the template or its direct recipient requires one', async () => {
     const directRecipient = {
       ...recipient,
-      envelope: { ...envelope, directLink: { directTemplateRecipientId: recipient.id } },
+      envelope: { ...envelope, directLink: { directTemplateRecipientId: recipient.id, enabled: true } },
     };
 
     const templateRequires = {
@@ -93,5 +93,11 @@ describe('hasRecipientAccessByToken (DEV-23388)', () => {
 
     recipientFindFirstMock.mockResolvedValue({ ...directRecipient, authOptions: null });
     expect(await hasAccess()).toBe(true);
+
+    recipientFindFirstMock.mockResolvedValue({
+      ...recipient,
+      envelope: { ...envelope, directLink: { directTemplateRecipientId: recipient.id, enabled: false } },
+    });
+    expect(await hasAccess(SOMEONE_ELSE_ID)).toBe(false);
   });
 });
