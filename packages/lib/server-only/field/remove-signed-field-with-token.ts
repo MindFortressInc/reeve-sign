@@ -4,27 +4,34 @@ import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-
 import { assertRecipientNotExpired } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
-import { assertTextCodeAccessByToken } from '../recipient/text-code-pass';
+import { assertRecipientAccess } from '../document/is-recipient-authorized';
+import { assertTextCodeAccess } from '../recipient/text-code-pass';
 
 export type RemovedSignedFieldWithTokenOptions = {
   token: string;
   fieldId: number;
+  userId?: number;
   requestMetadata?: RequestMetadata;
 };
 
 export const removeSignedFieldWithToken = async ({
   token,
   fieldId,
+  userId,
   requestMetadata,
 }: RemovedSignedFieldWithTokenOptions) => {
   const recipient = await prisma.recipient.findFirstOrThrow({
     where: {
       token,
     },
+    include: {
+      envelope: { select: { authOptions: true } },
+    },
   });
 
   // DEV-21702: only the browser that proved the text code may clear a field.
-  await assertTextCodeAccessByToken({ token });
+  assertTextCodeAccess({ documentAuthOptions: recipient.envelope.authOptions, recipient });
+  await assertRecipientAccess({ documentAuthOptions: recipient.envelope.authOptions, recipient, userId });
 
   const field = await prisma.field.findFirstOrThrow({
     where: {

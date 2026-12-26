@@ -1,8 +1,9 @@
 import { isBase64Image } from '@documenso/lib/constants/signatures';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertRecipientAccess } from '@documenso/lib/server-only/document/is-recipient-authorized';
 import { validateFieldAuth } from '@documenso/lib/server-only/document/validate-field-auth';
 import { finalizeFieldFileUpload } from '@documenso/lib/server-only/field/finalize-field-file-upload';
-import { assertTextCodeAccess, assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
+import { assertTextCodeAccess } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { parseFileUploadCustomText } from '@documenso/lib/types/field-file-upload';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
@@ -36,6 +37,9 @@ export const signEnvelopeFieldRoute = procedure
       where: {
         token,
       },
+      include: {
+        envelope: { select: { authOptions: true } },
+      },
     });
 
     if (!recipient) {
@@ -43,7 +47,12 @@ export const signEnvelopeFieldRoute = procedure
     }
 
     // DEV-21702: a text-code signer signs only from the browser that proved the code.
-    await assertTextCodeAccessByToken({ token });
+    assertTextCodeAccess({ documentAuthOptions: recipient.envelope.authOptions, recipient });
+    await assertRecipientAccess({
+      documentAuthOptions: recipient.envelope.authOptions,
+      recipient,
+      userId: user?.id,
+    });
 
     // This initial lookup is for ROUTING only (which envelope to lock, whether
     // this recipient is even allowed to touch this field at all). Every
@@ -182,13 +191,19 @@ export const signEnvelopeFieldRoute = procedure
 
         const freshRecipient = await tx.recipient.findUniqueOrThrow({
           where: { id: recipient.id },
-          select: { signingStatus: true, authOptions: true },
+          select: { signingStatus: true, authOptions: true, email: true },
         });
 
         // DEV-21702: re-check the text code against the policy read under the lock.
         assertTextCodeAccess({
           documentAuthOptions: freshEnvelope.authOptions,
           recipient: { ...recipient, authOptions: freshRecipient.authOptions },
+        });
+        await assertRecipientAccess({
+          documentAuthOptions: freshEnvelope.authOptions,
+          recipient: { ...recipient, email: freshRecipient.email, authOptions: freshRecipient.authOptions },
+          userId: user?.id,
+          database: tx,
         });
 
         const freshEnvelopeFields = await tx.field.findMany({ where: { envelopeId: envelope.id } });
