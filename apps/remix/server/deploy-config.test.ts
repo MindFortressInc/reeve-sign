@@ -213,8 +213,9 @@ function findEmbeddedSecretNames(text: string): string[] {
   return names;
 }
 
-// The words before a shell's inline script, as in `/bin/sh -c <script>`.
-const SHELL_SCRIPT_FLAG = /(?:^|[\s/])(?:ba|da|a|k|z)?sh\s(?:.*\s)?-\w*c\w*$/;
+// The words before a shell's inline script, as in `/bin/sh -c <script>`. Only
+// options may sit between the two: after a script file, `-c` is that file's.
+const SHELL_SCRIPT_FLAG = /(?:^|[\s/])(?:ba|da|a|k|z)?sh(?:\s[-+]\w*o\s\w+|\s[-+]\S+)*\s-\w*c\w*$/;
 
 // DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
 // resolution erases the `:?` messages and `:-` defaults this check must see --
@@ -570,11 +571,15 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '      - SMTP_PASSWORD=${SMTP_PASSWORD}',
         '    command:',
         '      - "NEXT_PRIVATE_SIGNING_PASSPHRASE=${PREFIX} hunter2"',
-        '  not-a-shell:',
+        '  script-file:',
+        '    entrypoint: [/bin/sh, /docker-entrypoint.sh]',
         '    command: [app, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        // Base64 padding, not a name: its text must not be reported.
+        '  base64:',
+        '    command: [app, "aGVsbG8TOKEN=="]',
         // In a shell's script the text after the space is a command, not the value.
         '  script:',
-        '    command: [bash, -ce, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '    command: [bash, -euo, pipefail, -ce, "API_TOKEN=${API_TOKEN} ./start.sh"]',
         '  split-script:',
         '    entrypoint: [/bin/sh, -c]',
         '    command: ["API_TOKEN=${API_TOKEN} ./start.sh"]',
@@ -583,7 +588,7 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
     expect(offenders).toEqual([
       'services.app.entrypoint.API_TOKEN',
       'services.app.command.NEXT_PRIVATE_SIGNING_PASSPHRASE',
-      'services.not-a-shell.command.API_TOKEN',
+      'services.script-file.command.API_TOKEN',
     ]);
   });
 
