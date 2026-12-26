@@ -439,7 +439,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
       const fileName = body.title.endsWith('.pdf') ? body.title : `${body.title}.pdf`;
 
-      const { url, key } = await getPresignPostUrl(fileName, 'application/pdf');
+      const { url, key } = await getPresignPostUrl(fileName, 'application/pdf', undefined, body.fileSize);
 
       const documentData = await createDocumentData({
         data: key,
@@ -528,6 +528,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
     const { body } = args;
     const {
       title,
+      fileSize,
       folderId,
       externalId,
       visibility,
@@ -579,7 +580,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
       const fileName = title?.endsWith('.pdf') ? title : `${title}.pdf`;
 
-      const { url, key } = await getPresignPostUrl(fileName, 'application/pdf');
+      const { url, key } = await getPresignPostUrl(fileName, 'application/pdf', undefined, fileSize);
 
       const templateDocumentData = await createDocumentData({
         data: key,
