@@ -1,4 +1,5 @@
-import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
+import { API_V2_BETA_URL, NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
+import { createApiToken } from '@documenso/lib/server-only/public-api/create-api-token';
 import { createDocumentAuthOptions } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { seedCompletedDocument, seedPendingDocument } from '@documenso/prisma/seed/documents';
@@ -8,6 +9,7 @@ import { expect, test } from '@playwright/test';
 import { nanoid } from 'nanoid';
 
 import { apiSignin, apiSignout } from '../fixtures/authentication';
+import { openDropdownMenu } from '../fixtures/generic';
 
 /**
  * DEV-23388: the routes that serve a document for a signing token need the
@@ -21,7 +23,7 @@ const getTrpcUrl = (procedure: string, input: unknown) =>
 
 test("[DOCUMENT_AUTH]: the token routes need the recipient's account when one is required", async ({ page }) => {
   const { user: sender, team } = await seedUser();
-  const { user: recipient } = await seedUser();
+  const { user: recipient, team: recipientTeam } = await seedUser();
 
   const document = await seedPendingDocument(sender, team.id, [recipient], {
     createDocumentOptions: {
@@ -51,6 +53,19 @@ test("[DOCUMENT_AUTH]: the token routes need the recipient's account when one is
 
   await expectStatuses(404);
 
+  const { token: apiToken } = await createApiToken({
+    userId: recipient.id,
+    teamId: recipientTeam.id,
+    tokenName: 'Recipient team API token',
+    expiresIn: null,
+  });
+  const attachmentPath = `${NEXT_PUBLIC_WEBAPP_URL()}${API_V2_BETA_URL}/envelope/attachment`;
+  const attachmentResponse = await page.context().request.get(attachmentPath, {
+    headers: { Authorization: `Bearer ${apiToken}` },
+    params: { envelopeId: document.id, token },
+  });
+  expect(attachmentResponse.status()).toBe(404);
+
   await apiSignin({ page, email: sender.email });
   await expectStatuses(404);
 
@@ -77,4 +92,23 @@ test('[DOCUMENT_AUTH]: the owner still downloads a document sent to their team e
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Signed' }).click();
   await downloadPromise;
+});
+
+test('[DOCUMENT_AUTH]: the download menu uses the viewer’s own token', async ({ page }) => {
+  const { user: sender, team: senderTeam } = await seedUser();
+  const { user: viewer, team } = await seedUser();
+  const teamEmail = `team-${nanoid()}@test.documenso.com`.toLowerCase();
+
+  await seedTeamEmail({ email: teamEmail, teamId: team.id });
+  await seedCompletedDocument(sender, senderTeam.id, [teamEmail, viewer], {
+    createDocumentOptions: {
+      completedAt: new Date(),
+      authOptions: createDocumentAuthOptions({ globalAccessAuth: ['ACCOUNT'], globalActionAuth: [] }),
+    },
+  });
+
+  await apiSignin({ page, email: viewer.email, redirectPath: `/t/${team.url}/documents` });
+  await openDropdownMenu(page, page.getByTestId('document-table-action-btn'));
+  await page.getByRole('menuitem', { name: 'Download' }).click();
+  await expect(page.getByRole('button', { name: 'Signed' })).toBeVisible();
 });

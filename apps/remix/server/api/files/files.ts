@@ -306,6 +306,16 @@ export const filesRoute = new Hono<HonoEnv>()
       }
     },
   )
+  .use('/token/:token/*', async (c, next) => {
+    const isQrToken = c.req.param('token')?.startsWith('qr_');
+
+    await next();
+
+    if (!isQrToken) {
+      // A cache must not serve these bytes without rechecking the recipient's access.
+      c.header('Cache-Control', 'private, no-store');
+    }
+  })
   .get(
     '/token/:token/envelopeItem/:envelopeItemId',
     sValidator('param', ZGetEnvelopeItemFileTokenRequestParamsSchema),

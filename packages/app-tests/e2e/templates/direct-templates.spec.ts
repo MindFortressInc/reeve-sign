@@ -261,6 +261,12 @@ for (const internalVersion of [1, 2] as const) {
     // Any account will do, but the document must go to that account's email.
     await apiSignin({ page, email: visitor.email });
 
+    if (internalVersion === 1) {
+      const hash = Buffer.from(JSON.stringify({ email: user.email, lockEmail: true })).toString('base64');
+      await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/embed/direct/${directTemplateToken}#${hash}`);
+      await expect(page.locator('#email')).toHaveValue(visitor.email);
+    }
+
     await page.goto(directTemplatePath);
     await expect(page.getByText('Authentication required')).not.toBeVisible();
     expect(await getPdfStatus()).toBe(200);

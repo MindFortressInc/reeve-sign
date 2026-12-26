@@ -73,6 +73,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
   // const isSigned = recipient?.signingStatus === SigningStatus.SIGNED;
   const isCurrentTeamDocument = team && row.team?.url === team.url;
   const canManageDocument = Boolean(isOwner || isCurrentTeamDocument);
+  const ownRecipient = row.recipients.find((item) => item.email === user.email);
 
   const { canTitleBeChanged } = getEnvelopeItemPermissions(
     {
@@ -148,7 +149,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
           envelopeId={row.envelopeId}
           envelopeStatus={row.status}
           isLegacy={row.internalVersion === 1}
-          token={canManageDocument ? undefined : recipient?.token}
+          token={canManageDocument ? undefined : (ownRecipient ?? recipient)?.token}
           trigger={
             <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
               <div>

@@ -5,6 +5,7 @@ import { findAttachmentsRoute } from '@documenso/trpc/server/envelope-router/att
 import { getEnvelopeFieldFileDownloadUrlByTokenRoute } from '@documenso/trpc/server/envelope-router/envelope-fields/get-envelope-field-file-download-url-by-token';
 import { presignEnvelopeFieldFileUploadRoute } from '@documenso/trpc/server/envelope-router/envelope-fields/presign-envelope-field-file-upload';
 import { getEnvelopeItemsByTokenRoute } from '@documenso/trpc/server/envelope-router/get-envelope-items-by-token';
+import { presignDirectTemplateFieldFileUploadRoute } from '@documenso/trpc/server/template-router/presign-direct-template-field-file-upload';
 import { createCallerFactory, router } from '@documenso/trpc/server/trpc';
 import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
 import { Hono } from 'hono';
@@ -96,7 +97,7 @@ const field = {
   recipient,
 };
 
-type TokenWhere = { qrToken?: string; recipients?: { some: { token: string } } };
+type TokenWhere = { qrToken?: string; recipients?: { some: { token: string } }; directLink?: { token: string } };
 
 vi.mock('@documenso/prisma', () => ({
   prisma: {
@@ -107,10 +108,19 @@ vi.mock('@documenso/prisma', () => ({
       ),
     },
     envelope: {
-      findFirst: vi.fn(async ({ where }: { where: TokenWhere }) =>
-        where.recipients?.some.token === TOKEN ? { ...envelope, envelopeItems: [envelopeItem] } : null,
-      ),
+      findFirst: vi.fn(async ({ where }: { where: TokenWhere }) => {
+        if (where.directLink?.token === TOKEN) {
+          return {
+            ...envelope,
+            directLink: { directTemplateRecipientId: recipient.id },
+            recipients: [findRecipientMock(TOKEN)],
+          };
+        }
+
+        return where.recipients?.some.token === TOKEN ? { ...envelope, envelopeItems: [envelopeItem] } : null;
+      }),
     },
+    rateLimit: { upsert: vi.fn(async () => ({ count: 1 })) },
     envelopeItem: { findFirst: findEnvelopeItemMock, findUnique: findEnvelopeItemMock },
     envelopeAttachment: {
       findMany: vi.fn(async () => [{ id: 'a1', type: 'link', label: 'Disclosure', data: 'https://example.com' }]),
@@ -127,13 +137,14 @@ const createCaller = createCallerFactory(
     getItems: getEnvelopeItemsByTokenRoute,
     getFieldFile: getEnvelopeFieldFileDownloadUrlByTokenRoute,
     presignFieldFile: presignEnvelopeFieldFileUploadRoute,
+    presignDirectTemplateFile: presignDirectTemplateFieldFileUploadRoute,
   }),
 );
 
 const logger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), child: () => logger };
 
 type User = typeof SIGNER | null;
-type Reply = { isOpen: boolean; answer: unknown };
+type Reply = { isOpen: boolean; answer: unknown; cacheControl?: string | null };
 
 const requestFile = async (path: string, user: User): Promise<Reply> => {
   vi.mocked(getOptionalSession).mockResolvedValue({ user } as never);
@@ -141,7 +152,7 @@ const requestFile = async (path: string, user: User): Promise<Reply> => {
   const response = await app.request(`http://localhost/api/files${path}`);
 
   return response.status === 200
-    ? { isOpen: true, answer: null }
+    ? { isOpen: true, answer: null, cacheControl: response.headers.get('Cache-Control') }
     : { isOpen: false, answer: { status: response.status, body: await response.json() } };
 };
 
@@ -245,7 +256,8 @@ describe.each([
     expect(await request(TOKEN, null)).toEqual(unknownTokenReply);
     expect(await request(TOKEN, SOMEONE_ELSE)).toEqual(unknownTokenReply);
 
-    expect(await request(TOKEN, SIGNER)).toMatchObject({ isOpen: true });
+    const cachePolicy = 'status' in noPassAnswer ? { cacheControl: 'private, no-store' } : {};
+    expect(await request(TOKEN, SIGNER)).toMatchObject({ isOpen: true, ...cachePolicy });
   });
 
   it('opens with the link alone when no account is required', async () => {
@@ -269,4 +281,20 @@ it.each(FILE_ROUTES)('$name opens for a QR certificate token without an account'
   recipientNeeds(['ACCOUNT']);
 
   expect(await request(QR_TOKEN, null)).toMatchObject({ isOpen: true });
+});
+
+it('direct-template file presign needs a session when the placeholder requires ACCOUNT', async () => {
+  recipientNeeds(['ACCOUNT']);
+
+  const presign = (caller: ReturnType<typeof createCaller>) =>
+    caller.presignDirectTemplateFile({
+      directTemplateToken: TOKEN,
+      fieldId: field.id,
+      fileName: 'license.pdf',
+      contentType: 'application/pdf',
+      fileSize: 1024,
+    });
+
+  expect(await callProcedure(presign, null)).toMatchObject({ isOpen: false, answer: { code: 'UNAUTHORIZED' } });
+  expect(await callProcedure(presign, SOMEONE_ELSE)).toMatchObject({ isOpen: true });
 });

@@ -26,8 +26,8 @@ export const findAttachmentsRoute = maybeAuthenticatedProcedure
       // DEV-21702: attachments are document content too.
       await assertTextCodeAccessByToken({ token });
 
-      // DEV-23388: a recipient who needs an account needs it here too.
-      if (!(await hasRecipientAccessByToken({ token, userId: ctx.user?.id }))) {
+      // A team API token identifies its owner without a recipient login.
+      if (!(await hasRecipientAccessByToken({ token, userId: ctx.session ? ctx.user?.id : undefined }))) {
         throw new AppError(AppErrorCode.NOT_FOUND, {
           message: 'Envelope not found',
         });
