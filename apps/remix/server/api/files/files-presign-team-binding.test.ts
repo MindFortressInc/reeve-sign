@@ -3,7 +3,7 @@ import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embeddin
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, EnvelopeType, TemplateType } from '@prisma/client';
+import { DocumentStatus, EnvelopeType, TeamMemberRole, TemplateType } from '@prisma/client';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,7 +30,7 @@ vi.mock('@documenso/lib/server-only/embedding-presign/verify-embedding-presign-t
   verifyEmbeddingPresignToken: vi.fn(),
 }));
 
-// Membership alone: the system user, like a multi-team human, belongs to both teams.
+// The system user, like a multi-team human, belongs to both teams.
 vi.mock('@documenso/lib/server-only/team/get-team', () => ({ getTeamById: vi.fn() }));
 
 vi.mock('@documenso/lib/universal/upload/get-file.server', () => ({ getFileServerSide: vi.fn() }));
@@ -40,7 +40,7 @@ vi.mock('@documenso/prisma', () => ({
     user: { findFirst: vi.fn() },
     apiToken: { findFirst: vi.fn() },
     organisation: { findFirst: vi.fn() },
-    envelope: { findFirst: vi.fn() },
+    envelope: { findFirst: vi.fn(), findUnique: vi.fn() },
     envelopeItem: { findFirst: vi.fn() },
   },
 }));
@@ -56,7 +56,7 @@ const app = new Hono<HonoEnv>().route('/api/files', filesRoute);
 const documentData = { id: 'data_1', type: 'BYTES_64', data: 'c2lnbmVk', initialData: 'aW5pdGlhbA==' };
 
 const envelopeIn = (teamId: number) => ({
-  id: 'envelope_1',
+  id: 'envelope_test',
   type: EnvelopeType.DOCUMENT,
   templateType: TemplateType.PRIVATE,
   status: DocumentStatus.DRAFT,
@@ -75,6 +75,9 @@ const envelopeLives = (teamId: number) => {
 
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
   vi.mocked(prisma.envelope.findFirst).mockResolvedValue(envelope as never);
+  // The visibility check. An admin of the envelope's team sees every envelope in it.
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+  vi.mocked(prisma.envelope.findUnique).mockResolvedValue({ id: envelope.id } as never);
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
   vi.mocked(prisma.envelopeItem.findFirst).mockResolvedValue({
     id: 'item_1',
@@ -88,11 +91,11 @@ const envelopeLives = (teamId: number) => {
 const routes = [
   [
     'GET /envelope/:id/envelopeItem/:itemId?token=',
-    () => '/api/files/envelope/envelope_1/envelopeItem/item_1?token=pre_x',
+    () => '/api/files/envelope/envelope_test/envelopeItem/item_1?token=pre_x',
   ],
   [
     'GET /envelope/:id/envelopeItem/:itemId/dataId/:dataId/:version/item.pdf?presignToken=',
-    () => '/api/files/envelope/envelope_1/envelopeItem/item_1/dataId/data_1/current/item.pdf?presignToken=pre_x',
+    () => '/api/files/envelope/envelope_test/envelopeItem/item_1/dataId/data_1/current/item.pdf?presignToken=pre_x',
   ],
 ] as const;
 
@@ -106,8 +109,10 @@ describe.each(routes)('%s', (_name, path) => {
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: SYSTEM_USER_ID } as never);
     vi.mocked(prisma.apiToken.findFirst).mockResolvedValue(null);
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    vi.mocked(getTeamById).mockResolvedValue({ id: ORG_B_TEAM_ID } as never);
+    vi.mocked(getTeamById).mockImplementation(
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      async ({ teamId }) => ({ id: teamId, currentTeamRole: TeamMemberRole.ADMIN, teamEmail: null }) as never,
+    );
     vi.mocked(getFileServerSide).mockResolvedValue(new Uint8Array([0x25, 0x50, 0x44, 0x46]));
   });
 

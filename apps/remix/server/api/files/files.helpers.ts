@@ -1,9 +1,11 @@
+import { TEAM_DOCUMENT_VISIBILITY_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isEnvelopeVisibleToUser } from '@documenso/lib/server-only/envelope/is-envelope-visible-to-user';
 import { generatePartialSignedPdf } from '@documenso/lib/server-only/pdf/generate-partial-signed-pdf';
 import { isReeveAdminSystemUserId } from '@documenso/lib/server-only/reeve-admin/get-reeve-admin-system-user';
-import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
+import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 import {
   type DocumentDataType,
@@ -12,6 +14,7 @@ import {
   EnvelopeType as EnvelopeTypeEnum,
   type RecipientRole,
   type SigningStatus,
+  TeamMemberRole,
   type TemplateType,
   TemplateType as TemplateTypeEnum,
 } from '@prisma/client';
@@ -236,6 +239,7 @@ const handlePendingFileRequest = async ({
 };
 
 type CheckEnvelopeFileAccessOptions = {
+  envelopeId: string;
   userId: number;
   teamId: number;
   envelopeType: EnvelopeType;
@@ -250,11 +254,13 @@ type CheckEnvelopeFileAccessOptions = {
 /**
  * Check whether a user has access to an envelope's file.
  *
- * First checks team membership. If that fails and the envelope is an
- * ORGANISATION template (not a document), falls back to checking whether
- * the user belongs to any team in the same organisation.
+ * First checks that the user can see the envelope through its team (DEV-22994).
+ * If that fails and the envelope is an ORGANISATION template (not a document),
+ * falls back to checking whether the user's role in any team of the same
+ * organisation meets its visibility, as `getOrganisationTemplateById` does.
  */
 export const checkEnvelopeFileAccess = async ({
+  envelopeId,
   userId,
   teamId,
   envelopeType,
@@ -267,38 +273,34 @@ export const checkEnvelopeFileAccess = async ({
     return false;
   }
 
-  const team = await getTeamById({ userId, teamId }).catch(() => null);
+  // Throws when the user is not in the envelope's team.
+  const isEnvelopeVisible = await isEnvelopeVisibleToUser({ envelopeId, userId, teamId }).catch(() => false);
 
-  if (team) {
+  if (isEnvelopeVisible) {
     return true;
   }
 
   if (envelopeType === EnvelopeTypeEnum.TEMPLATE && templateType === TemplateTypeEnum.ORGANISATION) {
-    const orgAccess = await prisma.team.findFirst({
+    const organisationTemplate = await prisma.envelope.findFirst({
       where: {
-        id: teamId,
-        organisation: {
-          teams: {
-            some: {
-              teamGroups: {
-                some: {
-                  organisationGroup: {
-                    organisationGroupMembers: {
-                      some: {
-                        organisationMember: { userId },
-                      },
-                    },
-                  },
-                },
+        id: envelopeId,
+        OR: Object.values(TeamMemberRole).map((role) => ({
+          visibility: {
+            in: TEAM_DOCUMENT_VISIBILITY_MAP[role],
+          },
+          team: {
+            organisation: {
+              teams: {
+                some: buildTeamWhereQuery({ teamId: undefined, userId, roles: [role] }),
               },
             },
           },
-        },
+        })),
       },
       select: { id: true },
     });
 
-    return orgAccess !== null;
+    return organisationTemplate !== null;
   }
 
   return false;

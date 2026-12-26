@@ -4,6 +4,7 @@ import { EnvelopeType } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { buildTeamWhereQuery } from '../../utils/teams';
+import { isEnvelopeVisibleToUser } from '../envelope/is-envelope-visible-to-user';
 
 export type GetRecipientByIdOptions = {
   recipientId: number;
@@ -36,6 +37,13 @@ export const getRecipientById = async ({ recipientId, userId, teamId, type }: Ge
   });
 
   if (!recipient) {
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'Recipient not found',
+    });
+  }
+
+  // Additional validation to check visibility.
+  if (!(await isEnvelopeVisibleToUser({ envelopeId: recipient.envelopeId, userId, teamId }))) {
     throw new AppError(AppErrorCode.NOT_FOUND, {
       message: 'Recipient not found',
     });

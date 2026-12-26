@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus } from '@prisma/client';
 
 import { buildTeamWhereQuery } from '../../utils/teams';
+import { isEnvelopeVisibleToUser } from '../envelope/is-envelope-visible-to-user';
 
 export type DeleteAttachmentOptions = {
   id: string;
@@ -24,6 +25,13 @@ export const deleteAttachment = async ({ id, userId, teamId }: DeleteAttachmentO
   });
 
   if (!attachment) {
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'Attachment not found',
+    });
+  }
+
+  // Additional validation to check visibility.
+  if (!(await isEnvelopeVisibleToUser({ envelopeId: attachment.envelopeId, userId, teamId }))) {
     throw new AppError(AppErrorCode.NOT_FOUND, {
       message: 'Attachment not found',
     });

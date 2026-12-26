@@ -180,6 +180,7 @@ export const filesRoute = new Hono<HonoEnv>()
       }
 
       const hasAccess = await checkEnvelopeFileAccess({
+        envelopeId: envelope.id,
         userId,
         teamId: envelope.teamId,
         envelopeType: envelope.type,
@@ -253,6 +254,7 @@ export const filesRoute = new Hono<HonoEnv>()
         }
 
         const hasDownloadAccess = await checkEnvelopeFileAccess({
+          envelopeId: envelope.id,
           userId: session.user.id,
           teamId: envelope.teamId,
           envelopeType: envelope.type,
