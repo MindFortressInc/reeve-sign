@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import type { MiddlewareHandler } from 'hono/types';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
-import { getIpAddress } from '../../universal/get-ip-address';
+import { getTrustedIpAddress } from '../../universal/get-ip-address';
 import type { createRateLimit, RateLimitCheckResult } from './rate-limit';
 
 /**
@@ -25,14 +25,7 @@ export const createRateLimitMiddleware = (
   options?: { identifierFn?: (c: Context) => string | undefined },
 ): MiddlewareHandler => {
   return async (c, next) => {
-    let ip: string;
-
-    try {
-      ip = getIpAddress(c.req.raw);
-    } catch {
-      ip = 'unknown';
-    }
-
+    const ip = getTrustedIpAddress(c.req.raw) ?? 'unknown';
     const identifier = options?.identifierFn?.(c);
 
     const result = await limiter.check({ ip, identifier });
