@@ -701,8 +701,8 @@ const renderAccessLogLine = (requestUri: string, referer = '') => {
 };
 
 describe('sign vhost log masking (DEV-23126)', () => {
-  const TOKEN = 'Zx9TOKENvalue_-q7';
-  const ENCODED_TOKEN = TOKEN.replace('T', '%54');
+  const TOKEN = 'Zx9TOKENTestValue_-q7';
+  const ENCODED_TOKEN = TOKEN.replaceAll('T', '%54');
 
   // Route params that name a record but grant no access on their own (`$` is a
   // splat). Any other param is treated as a token, so a new route that takes
@@ -723,6 +723,7 @@ describe('sign vhost log masking (DEV-23126)', () => {
   it.each([
     ...new Set(tokenRoutes),
     // React Router fetches a page's loader data from `<path>.data`.
+    '/sign/$token.data',
     '/sign/$token/complete.data',
     // Served by Hono (server/api/files), not by a route file.
     '/api/files/token/$token/envelopeItem/envelope_item_1',
@@ -752,7 +753,6 @@ describe('sign vhost log masking (DEV-23126)', () => {
     `//sign//${TOKEN}`,
     `/SIGN/${TOKEN}`,
     `/sign\\${TOKEN}`,
-    `/sign/${TOKEN}.data`,
     `/%2573ign/${TOKEN}`,
     `/sign%252F${TOKEN}/complete`,
     `/x%0A/sign/${TOKEN}/%0Ax`,
@@ -764,6 +764,7 @@ describe('sign vhost log masking (DEV-23126)', () => {
     `/api/files/token/x/envelopeItem/envelope_item_1/download/sign/${TOKEN}`,
     `/embed/v1/authoring/document/create?token=${TOKEN}`,
     `/embed/v1/authoring/document/create?%74oken=${ENCODED_TOKEN}`,
+    `/sign/${TOKEN}%3Fredirect%3D1`,
     `/api/v2/envelope?page=1&token=${TOKEN}`,
     `/api/files/envelope/envelope_1/envelopeItem/envelope_item_1?presignToken=${TOKEN}`,
     `/api/trpc/envelope.item.getManyByToken?input=%7B%22json%22%3A%7B%22token%22%3A%22${TOKEN}%22%7D%7D`,
@@ -778,6 +779,20 @@ describe('sign vhost log masking (DEV-23126)', () => {
       expect(line).not.toContain(TOKEN);
       expect(line).not.toContain(ENCODED_TOKEN);
     }
+  });
+
+  it.each([
+    '/t/share/documents',
+    '/t/share/settings/members',
+    '/o/share/settings/members',
+    '/api/reeve-admin/organisations/share/members',
+  ])('keeps the path of %s when an identifier matches a token route name', (path) => {
+    expect(renderAccessLogLine(path)).toContain(`"GET ${path} HTTP/1.1"`);
+  });
+
+  it('masks a query separator encoded into the path', () => {
+    const path = '/embed/v1/authoring/document/create';
+    expect(renderAccessLogLine(`${path}%3Ftoken%3D${TOKEN}`)).toContain(`"GET ${path}?[masked] HTTP/1.1"`);
   });
 
   it.each([
