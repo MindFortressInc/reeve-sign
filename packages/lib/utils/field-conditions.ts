@@ -298,6 +298,40 @@ export const findCompletedDependentsAffectedByControllerChange = ({
 
 export type FieldConditionRefCandidate = Pick<Field, 'id' | 'type' | 'fieldMeta'>;
 
+type FieldInConditionChain = { id?: number; fieldMeta?: unknown };
+
+/**
+ * Walks the condition chain starting at `controllerFieldId` and reports whether it
+ * reaches `targetFieldId`, i.e. whether making the target depend on that controller
+ * would create a cycle. `id` is optional so the editor can pass its unsaved fields.
+ */
+export const doesConditionChainReachField = ({
+  controllerFieldId,
+  targetFieldId,
+  fields,
+}: {
+  controllerFieldId: number;
+  targetFieldId: number;
+  fields: FieldInConditionChain[];
+}): boolean => {
+  const visited = new Set<number>();
+  let current: FieldInConditionChain | undefined = fields.find((field) => field.id === controllerFieldId);
+
+  while (current?.id !== undefined && !visited.has(current.id)) {
+    if (current.id === targetFieldId) {
+      return true;
+    }
+
+    visited.add(current.id);
+
+    const nextCondition = getFieldCondition(current.fieldMeta);
+
+    current = nextCondition ? fields.find((field) => field.id === nextCondition.fieldId) : undefined;
+  }
+
+  return false;
+};
+
 /**
  * Validates a proposed `condition` before it is persisted onto `targetFieldId`.
  *
@@ -350,27 +384,10 @@ export const validateFieldConditionRef = ({
     return;
   }
 
-  // Cycle detection: walk the condition graph starting at the controller. If it
-  // ever reaches back to the target field, this edge would create a cycle.
-  const visited = new Set<number>();
-  let current: FieldConditionRefCandidate | undefined = controllingField;
-
-  while (current) {
-    if (current.id === targetFieldId) {
-      throw new AppError(AppErrorCode.INVALID_REQUEST, {
-        message: 'Conditional visibility cannot form a cycle',
-      });
-    }
-
-    if (visited.has(current.id)) {
-      break;
-    }
-
-    visited.add(current.id);
-
-    const nextCondition = getFieldCondition(current.fieldMeta);
-
-    current = nextCondition ? envelopeFields.find((field) => field.id === nextCondition.fieldId) : undefined;
+  if (doesConditionChainReachField({ controllerFieldId: controllingField.id, targetFieldId, fields: envelopeFields })) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Conditional visibility cannot form a cycle',
+    });
   }
 };
 

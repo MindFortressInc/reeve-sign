@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../errors/app-error';
 import {
   assertValidFieldConditionGraph,
+  doesConditionChainReachField,
   extractFieldCondition,
   fieldsContainUnsignedRequiredVisibleField,
   filterVisibleFields,
@@ -618,6 +619,33 @@ describe('validateFieldConditionRef', () => {
         envelopeFields: [controller],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('doesConditionChainReachField', () => {
+  const conditionedOn = (fieldId: number) => ({
+    type: 'checkbox',
+    values: [{ id: 1, checked: false, value: 'Option 1' }],
+    condition: { fieldId, optionIds: [1] },
+  });
+
+  it('is true when the controller depends on the target, directly or transitively', () => {
+    const fields = [{ id: 1 }, { id: 2, fieldMeta: conditionedOn(1) }, { id: 3, fieldMeta: conditionedOn(2) }];
+
+    expect(doesConditionChainReachField({ controllerFieldId: 2, targetFieldId: 1, fields })).toBe(true);
+    expect(doesConditionChainReachField({ controllerFieldId: 3, targetFieldId: 1, fields })).toBe(true);
+  });
+
+  it('is false when the chain ends elsewhere, including fields that have no id yet', () => {
+    const fields = [{ id: 1, fieldMeta: conditionedOn(2) }, { id: 2 }, { fieldMeta: conditionedOn(1) }];
+
+    expect(doesConditionChainReachField({ controllerFieldId: 2, targetFieldId: 1, fields })).toBe(false);
+  });
+
+  it('terminates on a pre-existing cycle that does not include the target', () => {
+    const fields = [{ id: 1 }, { id: 2, fieldMeta: conditionedOn(3) }, { id: 3, fieldMeta: conditionedOn(2) }];
+
+    expect(doesConditionChainReachField({ controllerFieldId: 2, targetFieldId: 1, fields })).toBe(false);
   });
 });
 

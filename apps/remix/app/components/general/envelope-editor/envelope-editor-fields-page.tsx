@@ -18,7 +18,7 @@ import {
   type TTextFieldMeta,
 } from '@documenso/lib/types/field-meta';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
-import { getFieldCondition } from '@documenso/lib/utils/field-conditions';
+import { doesConditionChainReachField, getFieldCondition } from '@documenso/lib/utils/field-conditions';
 import { canRecipientFieldsBeModified, compareRecipientsBySigningOrder } from '@documenso/lib/utils/recipients';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import { cn } from '@documenso/ui/lib/utils';
@@ -143,6 +143,10 @@ export const EnvelopeEditorFieldsPage = () => {
    * the DB-level ordering the signing provider uses (null signing order
    * sorts LAST, equal orders tie-broken by recipient id) — not by comparing
    * raw `signingOrder` values directly.
+   *
+   * A controller that already depends on the selected field is excluded too, as
+   * the server rejects the resulting cycle. This walks `localFields` because
+   * `envelope.fields` does not include conditions that are not saved yet.
    */
   const availableConditionCheckboxFields = useMemo(() => {
     const isSequential = envelope.documentMeta.signingOrder === DocumentSigningOrder.SEQUENTIAL;
@@ -169,6 +173,15 @@ export const EnvelopeEditorFieldsPage = () => {
 
         return controllerRecipientPosition === -1 || controllerRecipientPosition <= selectedFieldRecipientPosition;
       })
+      .filter(
+        (field) =>
+          selectedField?.id === undefined ||
+          !doesConditionChainReachField({
+            controllerFieldId: field.id,
+            targetFieldId: selectedField.id,
+            fields: editorFields.localFields,
+          }),
+      )
       .map((field) => {
         const meta = field.fieldMeta as TCheckboxFieldMeta | undefined;
 
@@ -182,6 +195,7 @@ export const EnvelopeEditorFieldsPage = () => {
     envelope.fields,
     envelope.recipients,
     envelope.documentMeta.signingOrder,
+    editorFields.localFields,
     selectedField?.id,
     selectedField?.recipientId,
   ]);

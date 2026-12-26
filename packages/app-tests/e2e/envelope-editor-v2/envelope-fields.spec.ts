@@ -677,6 +677,33 @@ test.describe('document editor', () => {
       ...result,
     });
   });
+
+  test('condition picker excludes a checkbox that depends on the selected field', async ({ page }) => {
+    const surface = await openDocumentEnvelopeEditor(page);
+    const conditionPicker = page.locator('[data-testid="field-form-condition-controller"]');
+    const checkboxOptions = page.getByRole('option', { name: 'Show when' });
+
+    await setupRecipientsForFieldPlacement(surface);
+    await clickEnvelopeEditorStep(page, 'addFields');
+
+    const firstCheckboxPosition = { x: 120, y: 140 };
+
+    await placeFieldOnPdf(page, 'Checkbox', firstCheckboxPosition);
+    await placeFieldOnPdf(page, 'Checkbox', { x: 120, y: 400 });
+
+    // The first checkbox is only offered to the second one once both are saved.
+    await conditionPicker.click();
+    await expect(checkboxOptions).toHaveCount(1);
+
+    // Block later saves so the condition set here only exists in the editor.
+    await page.route('**/api/trpc/**envelope.field.set**', async (route) => await route.abort());
+    await checkboxOptions.click();
+
+    await selectFieldOnCanvas(page, firstCheckboxPosition);
+    await conditionPicker.click();
+    await expect(page.getByRole('option', { name: 'Always visible' })).toBeVisible();
+    await expect(checkboxOptions).toHaveCount(0);
+  });
 });
 
 test.describe('template editor', () => {
