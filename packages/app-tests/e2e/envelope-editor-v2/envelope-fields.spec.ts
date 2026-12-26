@@ -692,21 +692,23 @@ test.describe('document editor', () => {
     await placeFieldOnPdf(page, 'Checkbox', firstCheckboxPosition);
     await placeFieldOnPdf(page, 'Checkbox', secondCheckboxPosition);
 
-    // Only saved checkboxes are offered, so this waits until the second one is saved.
+    // The two pickers must offer different checkboxes before testing the condition.
     await selectFieldOnCanvas(page, firstCheckboxPosition);
     await conditionPicker.click();
     await expect(checkboxOptions).toHaveCount(1, { timeout: 15_000 });
+    const secondCheckboxOptionText = await checkboxOptions.innerText();
     await page.keyboard.press('Escape');
 
     await selectFieldOnCanvas(page, secondCheckboxPosition);
     await conditionPicker.click();
-    await expect(checkboxOptions).toHaveCount(1);
 
     // Block later saves so the condition set here only exists in the editor.
     await page.route('**/api/trpc/**envelope.field.set**', async (route) => await route.abort());
-    await checkboxOptions.click();
+    await checkboxOptions.filter({ hasNotText: secondCheckboxOptionText }).click();
+    await expect(conditionPicker).toContainText('Show when');
 
     await selectFieldOnCanvas(page, firstCheckboxPosition);
+    await expect(conditionPicker).toHaveText('Always visible');
     await conditionPicker.click();
     await expect(page.getByRole('option', { name: 'Always visible' })).toBeVisible();
     await expect(checkboxOptions).toHaveCount(0);
