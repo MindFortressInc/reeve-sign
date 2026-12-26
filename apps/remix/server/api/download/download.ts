@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { isEnvelopeVisibleToUser } from '@documenso/lib/server-only/envelope/is-envelope-visible-to-user';
 import { getApiTokenByToken } from '@documenso/lib/server-only/public-api/get-api-token-by-token';
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
@@ -82,6 +83,17 @@ export const downloadRoute = new Hono<HonoEnv>()
         });
 
         if (!envelopeItem) {
+          return c.json({ error: 'Envelope item not found' }, 404);
+        }
+
+        // Additional validation to check visibility.
+        const isEnvelopeVisible = await isEnvelopeVisibleToUser({
+          envelopeId: envelopeItem.envelopeId,
+          userId: apiToken.user.id,
+          teamId: apiToken.teamId,
+        });
+
+        if (!isEnvelopeVisible) {
           return c.json({ error: 'Envelope item not found' }, 404);
         }
 

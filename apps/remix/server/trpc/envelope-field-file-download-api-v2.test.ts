@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isEnvelopeVisibleToUser } from '@documenso/lib/server-only/envelope/is-envelope-visible-to-user';
 import { getApiTokenByToken } from '@documenso/lib/server-only/public-api/get-api-token-by-token';
 import { toFileUploadCustomText } from '@documenso/lib/types/field-file-upload';
 import { getPresignGetUrl } from '@documenso/lib/universal/upload/server-actions';
@@ -32,6 +33,11 @@ vi.mock('@documenso/lib/client-only/providers/i18n-server', () => ({
 
 vi.mock('@documenso/lib/server-only/public-api/get-api-token-by-token', () => ({
   getApiTokenByToken: vi.fn(),
+}));
+
+// Covered against real `where` clauses in ../envelope-member-visibility.test.ts.
+vi.mock('@documenso/lib/server-only/envelope/is-envelope-visible-to-user', () => ({
+  isEnvelopeVisibleToUser: vi.fn(),
 }));
 
 vi.mock('@documenso/lib/universal/upload/server-actions', async (importOriginal) => ({
@@ -95,6 +101,8 @@ describe('GET /api/v2/envelope/field/get-file-download-url', () => {
       } as unknown as Awaited<ReturnType<typeof getApiTokenByToken>>,
     );
 
+    vi.mocked(isEnvelopeVisibleToUser).mockResolvedValue(true);
+
     vi.mocked(getPresignGetUrl).mockResolvedValue(
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       { key: uploadedFile.key, url: 'https://s3.example.com/presigned' } as Awaited<
@@ -108,6 +116,7 @@ describe('GET /api/v2/envelope/field/get-file-download-url', () => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       {
         id: FIELD_ID,
+        envelopeId: 'envelope_test',
         type: 'FILE_UPLOAD',
         inserted: true,
         customText: toFileUploadCustomText(uploadedFile),
@@ -140,6 +149,25 @@ describe('GET /api/v2/envelope/field/get-file-download-url', () => {
     const res = await get(`/envelope/field/get-file-download-url?fieldId=${FIELD_ID}`, authHeaders);
 
     expect(res.status).toBe(404);
+    expect(getPresignGetUrl).not.toHaveBeenCalled();
+  });
+
+  // DEV-22994: team membership alone must not reach a colleague's signer uploads.
+  it("404s a field on a team envelope the token's user cannot see", async () => {
+    vi.mocked(prisma.field.findFirst).mockResolvedValue(
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      { id: FIELD_ID, envelopeId: 'envelope_test' } as unknown as Awaited<ReturnType<typeof prisma.field.findFirst>>,
+    );
+    vi.mocked(isEnvelopeVisibleToUser).mockResolvedValue(false);
+
+    const res = await get(`/envelope/field/get-file-download-url?fieldId=${FIELD_ID}`, authHeaders);
+
+    expect(res.status).toBe(404);
+    expect(isEnvelopeVisibleToUser).toHaveBeenCalledWith({
+      envelopeId: 'envelope_test',
+      userId: USER_ID,
+      teamId: TEAM_ID,
+    });
     expect(getPresignGetUrl).not.toHaveBeenCalled();
   });
 

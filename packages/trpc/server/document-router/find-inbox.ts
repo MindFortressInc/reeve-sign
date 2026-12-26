@@ -106,12 +106,18 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, orderBy }: Fin
     }),
   ]);
 
-  const maskedData = data.map((document) =>
-    maskRecipientTokensForDocument({
+  // DEV-22994: `recipients` is what the route returns, so it must be the masked one.
+  const maskedData = data.map((document) => {
+    const maskedDocument = maskRecipientTokensForDocument({
       document,
       user,
-    }),
-  );
+    });
+
+    return {
+      ...maskedDocument,
+      recipients: maskedDocument.Recipient,
+    };
+  });
 
   return {
     data: maskedData,

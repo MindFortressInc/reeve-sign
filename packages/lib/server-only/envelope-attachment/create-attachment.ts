@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus } from '@prisma/client';
 
 import { buildTeamWhereQuery } from '../../utils/teams';
+import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
 export type CreateAttachmentOptions = {
   envelopeId: string;
@@ -15,9 +16,19 @@ export type CreateAttachmentOptions = {
 };
 
 export const createAttachment = async ({ envelopeId, teamId, userId, data }: CreateAttachmentOptions) => {
+  const { envelopeWhereInput } = await getEnvelopeWhereInput({
+    id: {
+      type: 'envelopeId',
+      id: envelopeId,
+    },
+    type: null,
+    userId,
+    teamId,
+  });
+
   const envelope = await prisma.envelope.findFirst({
     where: {
-      id: envelopeId,
+      ...envelopeWhereInput,
       team: buildTeamWhereQuery({ teamId, userId }),
     },
   });

@@ -22,6 +22,8 @@ const { prismaMock, transactionTxMock, sendMailMock } = vi.hoisted(() => {
       user: { findUnique: vi.fn() },
       envelope: { findUnique: vi.fn() },
       recipient: { update: vi.fn() },
+      apiToken: { findFirst: vi.fn() },
+      organisation: { findFirst: vi.fn() },
       $transaction: vi.fn(async (fn: (tx: typeof transactionTxMock) => unknown) => await fn(transactionTxMock)),
     },
     sendMailMock: vi.fn(),
@@ -30,7 +32,9 @@ const { prismaMock, transactionTxMock, sendMailMock } = vi.hoisted(() => {
 
 vi.mock('@documenso/prisma', () => ({ prisma: prismaMock }));
 vi.mock('@documenso/email/mailer', () => ({ mailer: { sendMail: sendMailMock } }));
-vi.mock('../team/get-member-roles', () => ({ getMemberRoles: vi.fn(async () => ({ teamRole: 'ADMIN' })) }));
+vi.mock('../team/get-team', () => ({
+  getTeamById: vi.fn(async ({ teamId }) => ({ id: teamId, currentTeamRole: 'ADMIN', teamEmail: null })),
+}));
 vi.mock('../email/get-email-context', () => ({
   getEmailContext: vi.fn(async () => ({
     branding: undefined,
@@ -62,7 +66,7 @@ const MEMBER = { id: 77, email: 'matt@mindfortress.com', name: 'Matt Rhodes' };
 
 // Pending, owned by the on-behalf-of member (77), NOT the token's system user (999).
 const ENVELOPE = {
-  id: 'envelope_1',
+  id: 'envelope_test',
   secondaryId: 'document_42',
   userId: MEMBER.id,
   teamId: 7,

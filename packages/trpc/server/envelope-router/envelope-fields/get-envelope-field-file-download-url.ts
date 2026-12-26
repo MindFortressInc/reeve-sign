@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isEnvelopeVisibleToUser } from '@documenso/lib/server-only/envelope/is-envelope-visible-to-user';
 import { parseFileUploadCustomText } from '@documenso/lib/types/field-file-upload';
 import { getPresignGetUrl } from '@documenso/lib/universal/upload/server-actions';
 import { buildSafeAttachmentContentDisposition } from '@documenso/lib/utils/safe-content-disposition';
@@ -14,8 +15,8 @@ import {
 } from './get-envelope-field-file-download-url.types';
 
 /**
- * Team-authenticated download — the envelope owner can download any
- * FILE_UPLOAD field on an envelope owned by their team. Never accepts a
+ * Team-authenticated download — a team member can download any FILE_UPLOAD
+ * field on a team envelope they can see. Never accepts a
  * client-supplied key: the S3 key always comes from the field's own
  * server-persisted (finalized) `customText`.
  */
@@ -45,6 +46,13 @@ export const getEnvelopeFieldFileDownloadUrlRoute = authenticatedProcedure
     });
 
     if (!field) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: `Field ${fieldId} not found`,
+      });
+    }
+
+    // Additional validation to check visibility.
+    if (!(await isEnvelopeVisibleToUser({ envelopeId: field.envelopeId, userId, teamId }))) {
       throw new AppError(AppErrorCode.NOT_FOUND, {
         message: `Field ${fieldId} not found`,
       });
