@@ -722,6 +722,8 @@ describe('sign vhost log masking (DEV-23126)', () => {
 
   it.each([
     ...new Set(tokenRoutes),
+    // React Router fetches a page's loader data from `<path>.data`.
+    '/sign/$token/complete.data',
     // Served by Hono (server/api/files/files.ts), not by a route file.
     '/api/files/token/$token/envelopeItem/envelope_item_1/download/signed',
   ])('masks only the token of %s', (route) => {
@@ -752,6 +754,8 @@ describe('sign vhost log masking (DEV-23126)', () => {
     `/sign%252F${TOKEN}/complete`,
     `/x%0A/sign/${TOKEN}/%0Ax`,
     `/https://sign.meetreeve.com/sign/${TOKEN}`,
+    `/sign/https://sign.meetreeve.com/sign/${TOKEN}`,
+    `/share/sign/${TOKEN}/complete`,
     `/embed/v1/authoring/document/create?token=${TOKEN}`,
     `/embed/v1/authoring/document/create?%74oken=${ENCODED_TOKEN}`,
     `/api/v2/envelope?page=1&token=${TOKEN}`,
