@@ -39,6 +39,7 @@ const { createCallerFactory, router } = await import('../trpc');
 const { getMultiSignDocumentRoute } = await import('./get-multi-sign-document');
 
 const SENTINEL = 'got past the access check';
+const OWNER_ID = 1;
 const RECIPIENT_USER_ID = 42;
 
 const createCaller = createCallerFactory(router({ getMultiSignDocument: getMultiSignDocumentRoute }));
@@ -55,7 +56,10 @@ const callAs = async (userId: number | null) =>
     metadata: { requestMetadata: {}, source: 'app', auth: null },
   } as never).getMultiSignDocument({ token: 'signer-token' });
 
-const recipientWith = (accessAuth: string[], { hasPass }: { hasPass: boolean }) => {
+const recipientWith = (
+  accessAuth: string[],
+  { hasPass, completedAt = null }: { hasPass: boolean; completedAt?: Date | null },
+) => {
   const recipient = {
     id: 7,
     envelopeId: 'envelope_1',
@@ -67,9 +71,11 @@ const recipientWith = (accessAuth: string[], { hasPass }: { hasPass: boolean }) 
   const envelope = {
     id: 'envelope_1',
     secondaryId: 'document_1',
-    status: DocumentStatus.PENDING,
+    status: completedAt ? DocumentStatus.COMPLETED : DocumentStatus.PENDING,
+    completedAt,
+    userId: OWNER_ID,
     authOptions: null,
-    user: { id: 1, email: 'sender@example.com', name: 'Sender' },
+    user: { id: OWNER_ID, email: 'sender@example.com', name: 'Sender' },
     recipients: [recipient],
     envelopeItems: [{ documentData: { id: 'data_1' } }],
   };
@@ -121,5 +127,23 @@ describe('getMultiSignDocument access auth', () => {
     recipientWith(['TWO_FACTOR_AUTH'], { hasPass: false });
 
     await expectOpened(callAs(null));
+  });
+
+  it('DEV-15840: 7 days after completion a stranger is refused and the owner is not', async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const strangerId = OWNER_ID + 1;
+
+    recipientWith([], { hasPass: false, completedAt: new Date(Date.now() - 6 * DAY_MS) });
+    await expectOpened(callAs(null));
+    viewedDocumentMock.mockClear();
+
+    recipientWith([], { hasPass: false, completedAt: new Date(Date.now() - 8 * DAY_MS) });
+
+    for (const userId of [null, strangerId]) {
+      await expect(callAs(userId)).rejects.toMatchObject({ cause: { code: 'NOT_FOUND' } });
+    }
+
+    expect(viewedDocumentMock).not.toHaveBeenCalled();
+    await expectOpened(callAs(OWNER_ID));
   });
 });
