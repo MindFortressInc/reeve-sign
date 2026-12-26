@@ -82,7 +82,7 @@ export const ZCreateDocumentTemporaryResponseSchema = z.object({
   document: ZDocumentSchema,
   uploadUrl: z
     .string()
-    .describe('The URL to upload the document PDF to. Use a PUT request with the file via form-data'),
+    .describe('The URL to upload the document PDF to. Use a PUT request with the raw PDF bytes as the request body.'),
 });
 
 export type TCreateDocumentTemporaryRequest = z.infer<typeof ZCreateDocumentTemporaryRequestSchema>;
