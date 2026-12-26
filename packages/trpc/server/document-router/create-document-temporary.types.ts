@@ -1,3 +1,4 @@
+import { ZPresignedUploadFileSizeSchema } from '@documenso/lib/schemas/common';
 import { ZDocumentSchema } from '@documenso/lib/types/document';
 import { ZDocumentAccessAuthTypesSchema, ZDocumentActionAuthTypesSchema } from '@documenso/lib/types/document-auth';
 import { ZDocumentFormValuesSchema } from '@documenso/lib/types/document-form-values';
@@ -35,6 +36,7 @@ export const createDocumentTemporaryMeta: TrpcRouteMeta = {
 
 export const ZCreateDocumentTemporaryRequestSchema = z.object({
   title: ZDocumentTitleSchema,
+  fileSize: ZPresignedUploadFileSizeSchema.optional(),
   externalId: ZDocumentExternalIdSchema.optional(),
   visibility: ZDocumentVisibilitySchema.optional(),
   globalAccessAuth: z.array(ZDocumentAccessAuthTypesSchema).optional(),

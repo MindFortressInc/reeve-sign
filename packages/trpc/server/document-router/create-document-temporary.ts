@@ -29,6 +29,7 @@ export const createDocumentTemporaryRoute = authenticatedProcedure
 
     const {
       title,
+      fileSize,
       externalId,
       visibility,
       globalAccessAuth,
@@ -51,7 +52,7 @@ export const createDocumentTemporaryRoute = authenticatedProcedure
 
     const fileName = title.endsWith('.pdf') ? title : `${title}.pdf`;
 
-    const { url, key } = await getPresignPostUrl(fileName, 'application/pdf');
+    const { url, key } = await getPresignPostUrl(fileName, 'application/pdf', undefined, fileSize);
 
     const documentData = await createDocumentData({
       data: key,
