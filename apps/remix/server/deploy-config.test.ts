@@ -204,7 +204,7 @@ function findEmbeddedSecretNames(text: string): string[] {
     const tail = rest.slice(end);
     // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`,
     // and a quoted value must close right there.
-    const isClosed = tail.startsWith(match[2]) && /^["',;]*(?:\s|$)/.test(tail);
+    const isClosed = tail.startsWith(match[2]) && /^["',;}\]]*(?:\s|$)/.test(tail);
     const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && isClosed;
     if (SECRET_SHAPED_NAME.test(match[1]) && !isRef) {
       names.push(match[1]);
@@ -226,10 +226,15 @@ function findSecretLiteralOffenders(composeText: string): string[] {
       return;
     }
     const isEnvList = Array.isArray(node) && /(?:^|\.)(?:environment|args)\.$/.test(path);
+    const isCommandList = Array.isArray(node) && /(?:^|\.)(?:command|entrypoint)\.$/.test(path);
     for (const [key, child] of Object.entries(node)) {
+      // A command list's `NAME=value` item is one argument, spaces included,
+      // unless it is the script that follows a shell's `-c`.
+      const isAssignmentArg =
+        isCommandList && /^\w+=/.test(String(child)) && !/^-\w*c$/.test(String(node[Number(key) - 1]));
       // An env list's `NAME=value` item splits at its first `=`; a bare `NAME`
       // item (like a null mapping value) passes the host env through: no literal.
-      const eq = isEnvList && typeof child === 'string' ? child.indexOf('=') : -1;
+      const eq = (isEnvList || isAssignmentArg) && typeof child === 'string' ? child.indexOf('=') : -1;
       const name = eq === -1 ? key : String(child).slice(0, eq);
       const value: unknown = eq === -1 ? child : String(child).slice(eq + 1);
       // Only a plain mapping or list has entries to walk: a `!!binary`,
@@ -547,6 +552,46 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       ].join('\n'),
     );
     expect(offenders).toEqual(['services.app.command.0.API_TOKEN']);
+  });
+
+  it('reads a command or entrypoint list item that starts with NAME= as one argument (DEV-23156)', () => {
+    const offenders = findSecretLiteralOffenders(
+      [
+        'services:',
+        '  app:',
+        '    entrypoint:',
+        '      - env',
+        '      - "API_TOKEN=${PREFIX} hard-coded-secret"',
+        '      - SMTP_PASSWORD=${SMTP_PASSWORD}',
+        '    command:',
+        '      - "NEXT_PRIVATE_SIGNING_PASSPHRASE=${PREFIX} hunter2"',
+        '  scripted:',
+        // After `-c` the item is a script: the text after the space is a command.
+        '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual([
+      'services.app.entrypoint.API_TOKEN',
+      'services.app.command.NEXT_PRIVATE_SIGNING_PASSPHRASE',
+    ]);
+  });
+
+  it('accepts a closing brace or bracket after a reference inside a string (DEV-23156)', () => {
+    const offenders = findSecretLiteralOffenders(
+      [
+        'configs:',
+        '  object:',
+        '    content: |',
+        '      {"API_TOKEN":"${API_TOKEN}"}',
+        '  list:',
+        '    content: |',
+        '      ["API_TOKEN=${API_TOKEN}"]',
+        '  literal:',
+        '    content: |',
+        '      {"API_TOKEN":"${API_TOKEN}hard-coded-secret"}',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual(['configs.literal.content.API_TOKEN']);
   });
 });
 
