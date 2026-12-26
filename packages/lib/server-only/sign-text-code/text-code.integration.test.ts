@@ -367,7 +367,12 @@ describe.skipIf(!RUN_INTEGRATION)('text-code signer — real Postgres integratio
     const id = { type: 'envelopeId' as const, id: envelope.id };
 
     asBrowser(await passCookieFor(signer.token));
-    await signFieldWithToken({ token: signer.token, fieldId: signer.fields[0].id, value: 'Both Checks' });
+    await signFieldWithToken({
+      token: signer.token,
+      fieldId: signer.fields[0].id,
+      value: 'Both Checks',
+      userId: signerUser.id,
+    });
 
     // Signed out, then signed in as somebody else (the sender).
     for (const userId of [undefined, ownerId]) {
