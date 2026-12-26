@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -639,5 +639,171 @@ describe('deploy/nginx/sign.meetreeve.com.conf (repatriated from the box, DEV-58
     expect(nginx).not.toMatch(/^\s*proxy_set_header\s+Authorization\s+(?![^;]*\$)[^;]*\S[^;]*;/im);
     expect(nginx).not.toMatch(/:\/\/[^/\s]+:[^/\s@]+@/);
     expect(nginx).not.toMatch(/-----BEGIN/);
+  });
+});
+
+// CI has no nginx binary, so these helpers evaluate the committed maps and
+// log_format the way nginx does and return the access-log line it would write.
+const NGINX_TOKEN = `"(?:[^"\\\\]|\\\\.)*"|[^\\s"]+`;
+const nginxMaps = [...nginx.matchAll(/^map \$(\w+) \$(\w+) \{\n([\s\S]*?)^\}/gm)].map(([, source, target, body]) => ({
+  source,
+  target,
+  entries: [...body.matchAll(new RegExp(`^\\s*(?!#)(${NGINX_TOKEN})\\s+(${NGINX_TOKEN});$`, 'gm'))].map(
+    ([, key, value]) => ({ key: key.replace(/^"|"$/g, ''), value: value.replace(/^"|"$/g, '') }),
+  ),
+}));
+const [, logFormatName = '', logFormatBody = ''] = nginx.match(/^log_format (\w+)((?:\s+'[^']*')+);/m) ?? [];
+const logFormat = [...logFormatBody.matchAll(/'([^']*)'/g)].map(([, part]) => part).join('');
+
+const interpolate = (template: string, vars: Record<string, string>) =>
+  template.replace(/\$(\w+)/g, (_match, name: string) => vars[name] ?? '-');
+
+// Exact keys win, then regexes in file order, then `default`.
+const evaluateMap = ({ entries }: (typeof nginxMaps)[number], input: string, vars: Record<string, string>) => {
+  const exact = entries.find(({ key }) => key === input && key !== 'default');
+  if (exact) {
+    return interpolate(exact.value, vars);
+  }
+  for (const { key, value } of entries.filter((entry) => entry.key.startsWith('~'))) {
+    const match = input.match(key.startsWith('~*') ? new RegExp(key.slice(2), 'i') : new RegExp(key.slice(1)));
+    if (match) {
+      return interpolate(value, { ...vars, ...match.groups });
+    }
+  }
+  return interpolate(entries.find(({ key }) => key === 'default')?.value ?? '', vars);
+};
+
+const renderAccessLogLine = (requestUri: string, referer = '') => {
+  const [path, ...query] = requestUri.split('?');
+  const vars: Record<string, string> = {
+    remote_addr: '203.0.113.9',
+    time_local: '26/Dec/2026:01:02:03 +0000',
+    request: `GET ${requestUri} HTTP/1.1`,
+    request_method: 'GET',
+    request_uri: requestUri,
+    // nginx decodes `$uri` once and merges its slashes.
+    uri: decodeURIComponent(path).replace(/\/{2,}/g, '/'),
+    args: query.join('?'),
+    query_string: query.join('?'),
+    server_protocol: 'HTTP/1.1',
+    status: '200',
+    body_bytes_sent: '512',
+    http_referer: referer,
+    http_user_agent: 'test-agent',
+    request_time: '0.042',
+    upstream_status: '200',
+    upstream_response_time: '0.040',
+  };
+  for (const map of nginxMaps) {
+    vars[map.target] = evaluateMap(map, vars[map.source], vars);
+  }
+  return interpolate(logFormat, vars);
+};
+
+describe('sign vhost log masking (DEV-23126)', () => {
+  const TOKEN = 'Zx9TOKENvalue_-q7';
+  const ENCODED_TOKEN = TOKEN.replace('T', '%54');
+
+  // Route params that name a record but grant no access on their own (`$` is a
+  // splat). Any other param is treated as a token, so a new route that takes
+  // one fails here until the vhost masks it.
+  const NON_SECRET_PARAM = /^\$(?:id|folderId|orgId|orgUrl|teamId|teamUrl|url|externalReference)?$/;
+  const tokenRoutes = readdirSync(resolve(REPO_ROOT, 'apps/remix/app/routes'), { recursive: true, encoding: 'utf8' })
+    .filter((file) => /(?<!\.test)\.tsx?$/.test(file))
+    .map((file) =>
+      file
+        .replace(/\.tsx?$/, '')
+        .split(/[/.]/)
+        .map((segment) => segment.replace(/\+$/, ''))
+        .filter((segment) => !segment.startsWith('_')),
+    )
+    .filter((segments) => segments.some((segment) => segment.startsWith('$') && !NON_SECRET_PARAM.test(segment)))
+    .map((segments) => `/${segments.join('/')}`);
+
+  it.each([
+    ...new Set(tokenRoutes),
+    // Served by Hono (server/api/files/files.ts), not by a route file.
+    '/api/files/token/$token/envelopeItem/envelope_item_1/download/signed',
+  ])('masks only the token of %s', (route) => {
+    const line = renderAccessLogLine(route.replace(/\$\w+/, TOKEN));
+    expect(line).toContain(`"GET ${route.replace(/\$\w+/, '[masked]')} HTTP/1.1"`);
+  });
+
+  it('finds the token routes the ticket names', () => {
+    expect(tokenRoutes).toEqual(
+      expect.arrayContaining([
+        '/sign/$token',
+        '/d/$token',
+        '/embed/sign/$token',
+        '/embed/direct/$token',
+        '/share/$slug',
+      ]),
+    );
+  });
+
+  it.each([
+    `/%73ign/${TOKEN}`,
+    `/sign%2F${TOKEN}`,
+    `/sign/${ENCODED_TOKEN}`,
+    `//sign//${TOKEN}`,
+    `/SIGN/${TOKEN}`,
+    `/sign/${TOKEN}.data`,
+    `/%2573ign/${TOKEN}`,
+    `/sign%252F${TOKEN}/complete`,
+    `/x%0A/sign/${TOKEN}/%0Ax`,
+    `/https://sign.meetreeve.com/sign/${TOKEN}`,
+    `/embed/v1/authoring/document/create?token=${TOKEN}`,
+    `/embed/v1/authoring/document/create?%74oken=${ENCODED_TOKEN}`,
+    `/api/v2/envelope?page=1&token=${TOKEN}`,
+    `/api/files/envelope/envelope_1/envelopeItem/envelope_item_1?presignToken=${TOKEN}`,
+    `/api/trpc/envelope.item.getManyByToken?input=%7B%22json%22%3A%7B%22token%22%3A%22${TOKEN}%22%7D%7D`,
+    `/signin?returnTo=%2Fsign%2F${TOKEN}`,
+    `/__manifest?paths=%2Fsign%2F${TOKEN}&version=1`,
+  ])('logs no token for %s, as the request or as the Referer', (url) => {
+    for (const line of [
+      renderAccessLogLine(url),
+      renderAccessLogLine('/assets/app.js', `https://sign.meetreeve.com${url}`),
+    ]) {
+      expect(line).toContain('"GET /');
+      expect(line).not.toContain(TOKEN);
+      expect(line).not.toContain(ENCODED_TOKEN);
+    }
+  });
+
+  it.each([
+    `https://sign.meetreeve.com%2Fsign%2F${TOKEN}`,
+    `https://user:${TOKEN}@example.com/`,
+    `/sign/${TOKEN}`,
+  ])('logs no token for the malformed Referer %s', (referer) => {
+    expect(renderAccessLogLine('/assets/app.js', referer)).toContain('"[masked]" "test-agent"');
+  });
+
+  it('keeps the method, path, status, timing and Referer origin', () => {
+    expect(renderAccessLogLine(`/sign/${TOKEN}/complete?redirect=1`, `https://sign.meetreeve.com/sign/${TOKEN}`)).toBe(
+      '203.0.113.9 - - [26/Dec/2026:01:02:03 +0000] "GET /sign/[masked]/complete?[masked] HTTP/1.1" 200 512 ' +
+        '"https://sign.meetreeve.com" "test-agent" rt=0.042 us="200" urt="0.040"',
+    );
+    expect(renderAccessLogLine('/api/health')).toContain('"GET /api/health HTTP/1.1" 200 512 "-"');
+  });
+
+  it('applies to both server blocks, and keeps request lines out of error.log', () => {
+    // error.log has no format: every request-level message carries the raw
+    // request line and Referer, so only the level can keep tokens out.
+    const directives = nginx
+      .split(/^server \{$/m)
+      .map((block) => [...block.matchAll(/^\s*((?:access|error)_log\s[^;]*);/gm)].map(([, directive]) => directive));
+    const expected = [
+      `access_log /var/log/nginx/access.log ${logFormatName}`,
+      'error_log /var/log/nginx/error.log emerg',
+    ];
+    expect(directives).toEqual([[], expected, expected]);
+  });
+
+  it('prefixes every shared name with sign_ and uses nothing from another site', () => {
+    // nginx shares map, capture and log_format names across all sites on the box.
+    const captures = [...nginx.matchAll(/\(\?<(\w+)>/g)].map(([, name]) => name);
+    const names = [logFormatName, ...nginxMaps.map(({ target }) => target), ...captures];
+    expect(names.filter((name) => !name.startsWith('sign_'))).toEqual([]);
+    expect(nginx).not.toMatch(/\$reeve_/);
   });
 });
