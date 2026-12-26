@@ -7,7 +7,7 @@ import { getEnvelopeForDirectTemplateSigning } from '@documenso/lib/server-only/
 import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
 import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import { extractDocumentAuthMethods, isDirectLinkAccountRequired } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { Plural } from '@lingui/react/macro';
 import { UsersIcon } from 'lucide-react';
@@ -72,7 +72,15 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
     recipient: directTemplateRecipient,
   });
 
-  if (!isAccessAuthValid || isTextCodeRefused) {
+  // DEV-23388: the direct recipient's own account requirement, which the gate above does not read.
+  const isAccountValid =
+    Boolean(session.user) ||
+    !isDirectLinkAccountRequired({
+      documentAuth: template.authOptions,
+      recipientAuth: directTemplateRecipient.authOptions,
+    });
+
+  if (!isAccessAuthValid || isTextCodeRefused || !isAccountValid) {
     return {
       isAccessAuthValid: false as const,
     };
@@ -102,6 +110,18 @@ const handleV2Loader = async ({ params, request }: Route.LoaderArgs) => {
     userId: session?.user?.id,
   })
     .then((envelopeForSigning) => {
+      const { envelope, recipient } = envelopeForSigning;
+
+      // DEV-23388: the direct recipient's own account requirement, which the call above does not read.
+      if (
+        !session.user &&
+        isDirectLinkAccountRequired({ documentAuth: envelope.authOptions, recipientAuth: recipient.authOptions })
+      ) {
+        return {
+          isDocumentAccessValid: false,
+        } as const;
+      }
+
       return {
         isDocumentAccessValid: true,
         envelopeForSigning,
@@ -245,11 +265,10 @@ const DirectSigningPageV2 = ({ data }: { data: Awaited<ReturnType<typeof handleV
 
   const { envelope, recipient } = data.envelopeForSigning;
 
-  const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
+  const isEmailForced = isDirectLinkAccountRequired({
     documentAuth: envelope.authOptions,
+    recipientAuth: recipient.authOptions,
   });
-
-  const isEmailForced = derivedRecipientAccessAuth.includes(DocumentAccessAuth.ACCOUNT);
 
   return (
     <EnvelopeSigningProvider

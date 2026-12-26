@@ -55,6 +55,20 @@ export const isRecipientEmailRequiredForAuth = (options: ExtractDocumentAuthMeth
 };
 
 /**
+ * DEV-23388: whether a direct link needs a signed-in visitor, because the
+ * template or its direct recipient requires an account. That recipient is a
+ * placeholder until somebody submits, so any account will do.
+ */
+export const isDirectLinkAccountRequired = (options: ExtractDocumentAuthMethodsOptions) => {
+  const { documentAuthOption, recipientAuthOption } = extractDocumentAuthMethods(options);
+
+  return (
+    documentAuthOption.globalAccessAuth.includes(DocumentAuth.ACCOUNT) ||
+    recipientAuthOption.accessAuth.includes(DocumentAuth.ACCOUNT)
+  );
+};
+
+/**
  * Create document auth options in a type safe way.
  */
 export const createDocumentAuthOptions = (options: TDocumentAuthOptions): TDocumentAuthOptions => {

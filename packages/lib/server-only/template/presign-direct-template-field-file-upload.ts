@@ -3,7 +3,7 @@ import { DocumentStatus, EnvelopeType, FieldType } from '@prisma/client';
 import { match } from 'ts-pattern';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DocumentAccessAuth, DocumentAuth } from '../../types/document-auth';
-import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { extractDocumentAuthMethods, isDirectLinkAccountRequired } from '../../utils/document-auth';
 import { presignFieldFileUpload } from '../field/presign-field-file-upload';
 import { assertRateLimit } from '../rate-limit/rate-limit-middleware';
 import { directTemplateFileUploadRateLimit } from '../rate-limit/rate-limits';
@@ -119,7 +119,12 @@ export const presignDirectTemplateFieldFileUpload = async ({
     .with(undefined, () => true)
     .exhaustive();
 
-  if (!isAccessAuthValid) {
+  // DEV-23388: the direct recipient's own account requirement, which the gate above does not read.
+  const isAccountValid =
+    userId !== undefined ||
+    !isDirectLinkAccountRequired({ documentAuth: envelope.authOptions, recipientAuth: directRecipient?.authOptions });
+
+  if (!isAccessAuthValid || !isAccountValid) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, { message: 'You must be logged in' });
   }
 

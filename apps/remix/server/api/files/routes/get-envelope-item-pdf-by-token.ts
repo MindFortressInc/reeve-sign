@@ -1,6 +1,3 @@
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
-import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
-import { hasTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { prisma } from '@documenso/prisma';
 import { sValidator } from '@hono/standard-validator';
 import type { Prisma } from '@prisma/client';
@@ -8,6 +5,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { HonoEnv } from '../../../router';
+import { checkTokenFileAccess } from '../files.helpers';
 import { handleEnvelopeItemPdfRequest } from './get-envelope-item-pdf';
 
 const route = new Hono<HonoEnv>();
@@ -33,16 +31,7 @@ route.get(
       return c.json({ error: 'Not found' }, 404);
     }
 
-    // DEV-15772: same 7-day rule as /sign/<token>/complete. QR certificate tokens are unaffected.
-    if (
-      !token.startsWith('qr_') &&
-      !(await canViewCompletedLinkByToken({ token, sessionUser: (await getOptionalSession(c)).user }))
-    ) {
-      return c.json({ error: 'Not found' }, 404);
-    }
-
-    // DEV-21702: a text-code signer's bytes need the pass from the code step.
-    if (!token.startsWith('qr_') && !(await hasTextCodeAccessByToken({ token }))) {
+    if (!(await checkTokenFileAccess({ token, context: c }))) {
       return c.json({ error: 'Not found' }, 404);
     }
 

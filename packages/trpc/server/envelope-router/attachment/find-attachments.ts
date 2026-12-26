@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { findAttachmentsByEnvelopeId } from '@documenso/lib/server-only/envelope-attachment/find-attachments-by-envelope-id';
 import { findAttachmentsByToken } from '@documenso/lib/server-only/envelope-attachment/find-attachments-by-token';
+import { hasRecipientAccessByToken } from '@documenso/lib/server-only/recipient/recipient-access-by-token';
 import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 
 import { maybeAuthenticatedProcedure } from '../../trpc';
@@ -24,6 +25,13 @@ export const findAttachmentsRoute = maybeAuthenticatedProcedure
     if (token) {
       // DEV-21702: attachments are document content too.
       await assertTextCodeAccessByToken({ token });
+
+      // DEV-23388: a recipient who needs an account needs it here too.
+      if (!(await hasRecipientAccessByToken({ token, userId: ctx.user?.id }))) {
+        throw new AppError(AppErrorCode.NOT_FOUND, {
+          message: 'Envelope not found',
+        });
+      }
 
       const data = await findAttachmentsByToken({ envelopeId, token });
 

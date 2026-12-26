@@ -196,6 +196,23 @@ describe.skipIf(!RUN_INTEGRATION)('presignDirectTemplateFieldFileUpload (real Po
     });
   });
 
+  it('DEV-23388: requires a logged-in visitor when the direct recipient requires ACCOUNT access', async () => {
+    const { directRecipientId, directLinkToken, uploadField } = await seedUploadTemplate();
+
+    await prisma.recipient.update({
+      where: { id: directRecipientId },
+      data: { authOptions: { accessAuth: ['ACCOUNT'], actionAuth: [] } },
+    });
+
+    await expect(presign(directLinkToken, uploadField.id)).rejects.toMatchObject({
+      code: AppErrorCode.UNAUTHORIZED,
+    });
+
+    await expect(presign(directLinkToken, uploadField.id, { userId: ownerId })).resolves.toMatchObject({
+      key: expect.any(String),
+    });
+  });
+
   it('applies the shared upload policy (type allowlist, size ceiling)', async () => {
     const { directLinkToken, uploadField } = await seedUploadTemplate();
 

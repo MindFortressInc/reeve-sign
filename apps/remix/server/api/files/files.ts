@@ -2,8 +2,6 @@ import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
-import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
-import { hasTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { getPresignPostUrl } from '@documenso/lib/universal/upload/server-actions';
 import { prisma } from '@documenso/prisma';
@@ -13,7 +11,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
 import type { HonoEnv } from '../../router';
-import { checkEnvelopeFileAccess, handleEnvelopeItemFileRequest } from './files.helpers';
+import { checkEnvelopeFileAccess, checkTokenFileAccess, handleEnvelopeItemFileRequest } from './files.helpers';
 import {
   type TGetPresignedPostUrlResponse,
   ZGetEnvelopeItemFileDownloadRequestParamsSchema,
@@ -314,16 +312,7 @@ export const filesRoute = new Hono<HonoEnv>()
     async (c) => {
       const { token, envelopeItemId } = c.req.valid('param');
 
-      // DEV-15772: same 7-day rule as /sign/<token>/complete. QR certificate tokens are unaffected.
-      if (
-        !token.startsWith('qr_') &&
-        !(await canViewCompletedLinkByToken({ token, sessionUser: (await getOptionalSession(c)).user }))
-      ) {
-        return c.json({ error: 'Envelope item not found' }, 404);
-      }
-
-      // DEV-21702: a text-code signer's bytes need the pass from the code step.
-      if (!token.startsWith('qr_') && !(await hasTextCodeAccessByToken({ token }))) {
+      if (!(await checkTokenFileAccess({ token, context: c }))) {
         return c.json({ error: 'Envelope item not found' }, 404);
       }
 
@@ -379,16 +368,7 @@ export const filesRoute = new Hono<HonoEnv>()
     async (c) => {
       const { token, envelopeItemId, version } = c.req.valid('param');
 
-      // DEV-15772: same 7-day rule as /sign/<token>/complete. QR certificate tokens are unaffected.
-      if (
-        !token.startsWith('qr_') &&
-        !(await canViewCompletedLinkByToken({ token, sessionUser: (await getOptionalSession(c)).user }))
-      ) {
-        return c.json({ error: 'Envelope item not found' }, 404);
-      }
-
-      // DEV-21702: a text-code signer's bytes need the pass from the code step.
-      if (!token.startsWith('qr_') && !(await hasTextCodeAccessByToken({ token }))) {
+      if (!(await checkTokenFileAccess({ token, context: c }))) {
         return c.json({ error: 'Envelope item not found' }, 404);
       }
 
