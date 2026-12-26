@@ -115,7 +115,8 @@ export const isRecipientAuthorized = async ({
   // ACCOUNT and the email TWO_FACTOR_AUTH method are already bound to
   // recipient.email; bind these the same way before checking the secret.
   const isUserBoundToRecipient = async () => {
-    if (!userId) {
+    // A recipient with no email has no account, even if some user's email is blank too.
+    if (!userId || !recipient.email.trim()) {
       return false;
     }
 
@@ -199,9 +200,9 @@ export const isRecipientAuthorized = async ({
 /**
  * Throws UNAUTHORIZED unless the recipient's access auth holds for this request.
  *
- * The signing page checks this before it renders, but completing and rejecting
- * are callable with the signing token alone. 2FA is not asserted here: its code
- * is checked at completion (`ACCESS_2FA`).
+ * The signing page checks this before it renders, but signing or clearing a
+ * field, completing and rejecting are callable with the signing token alone. 2FA
+ * is not asserted here: its code is checked at completion (`ACCESS_2FA`).
  */
 export const assertRecipientAccess = async (
   options: Pick<IsRecipientAuthorizedOptions, 'documentAuthOptions' | 'recipient' | 'userId'>,

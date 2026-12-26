@@ -204,6 +204,25 @@ describe('isRecipientAuthorized ACTION auth — recipient-account binding (DEV-6
     expect(result).toBe(false);
     expect(verifyPasswordMock).not.toHaveBeenCalled();
   });
+
+  it('ACCOUNT: a blank-email recipient never matches a user, even one whose own email is blank (DEV-21710)', async () => {
+    extractDocumentAuthMethodsMock.mockReturnValue({
+      derivedRecipientAccessAuth: [DocumentAuth.ACCOUNT],
+      derivedRecipientActionAuth: [],
+    });
+    userFindFirstMock.mockResolvedValue({ id: RECIPIENT_USER_ID });
+
+    for (const email of ['', '  ']) {
+      await expect(
+        isRecipientAuthorized({
+          type: 'ACCESS',
+          documentAuthOptions: null,
+          recipient: { ...recipient, email },
+          userId: RECIPIENT_USER_ID,
+        }),
+      ).resolves.toBe(false);
+    }
+  });
 });
 
 describe('isRecipientAuthorized SMS_CODE access auth (DEV-21702)', () => {
