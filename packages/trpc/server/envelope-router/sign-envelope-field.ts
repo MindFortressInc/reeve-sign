@@ -191,7 +191,7 @@ export const signEnvelopeFieldRoute = procedure
 
         const freshRecipient = await tx.recipient.findUniqueOrThrow({
           where: { id: recipient.id },
-          select: { signingStatus: true, authOptions: true },
+          select: { signingStatus: true, authOptions: true, email: true },
         });
 
         // DEV-21702: re-check the text code against the policy read under the lock.
@@ -201,8 +201,9 @@ export const signEnvelopeFieldRoute = procedure
         });
         await assertRecipientAccess({
           documentAuthOptions: freshEnvelope.authOptions,
-          recipient: { ...recipient, authOptions: freshRecipient.authOptions },
+          recipient: { ...recipient, email: freshRecipient.email, authOptions: freshRecipient.authOptions },
           userId: user?.id,
+          database: tx,
         });
 
         const freshEnvelopeFields = await tx.field.findMany({ where: { envelopeId: envelope.id } });

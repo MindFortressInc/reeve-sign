@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import type { Envelope, Recipient } from '@prisma/client';
+import type { Envelope, Prisma, Recipient } from '@prisma/client';
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { match } from 'ts-pattern';
@@ -19,6 +19,7 @@ type IsRecipientAuthorizedOptions = {
   type: 'ACCESS' | 'ACCESS_2FA' | 'ACTION';
   documentAuthOptions: Envelope['authOptions'];
   recipient: Pick<Recipient, 'authOptions' | 'email' | 'envelopeId' | 'id' | 'token'>;
+  database?: Pick<Prisma.TransactionClient, 'user'>;
 
   /**
    * The ID of the user who initiated the request.
@@ -34,17 +35,6 @@ type IsRecipientAuthorizedOptions = {
   authOptions?: TDocumentAuthMethods;
 };
 
-const getUserByEmail = async (email: string) => {
-  return await prisma.user.findFirst({
-    where: {
-      email,
-    },
-    select: {
-      id: true,
-    },
-  });
-};
-
 /**
  * Whether the recipient is authorized to perform the requested operation on a
  * document, given the provided auth options.
@@ -55,6 +45,7 @@ export const isRecipientAuthorized = async ({
   type,
   documentAuthOptions,
   recipient,
+  database = prisma,
   userId,
   authOptions,
 }: IsRecipientAuthorizedOptions): Promise<boolean> => {
@@ -120,7 +111,10 @@ export const isRecipientAuthorized = async ({
       return false;
     }
 
-    const recipientUser = await getUserByEmail(recipient.email);
+    const recipientUser = await database.user.findFirst({
+      where: { email: recipient.email },
+      select: { id: true },
+    });
 
     return !!recipientUser && recipientUser.id === userId;
   };
@@ -205,7 +199,7 @@ export const isRecipientAuthorized = async ({
  * is not asserted here: its code is checked at completion (`ACCESS_2FA`).
  */
 export const assertRecipientAccess = async (
-  options: Pick<IsRecipientAuthorizedOptions, 'documentAuthOptions' | 'recipient' | 'userId'>,
+  options: Pick<IsRecipientAuthorizedOptions, 'documentAuthOptions' | 'recipient' | 'userId' | 'database'>,
 ) => {
   if (!(await isRecipientAuthorized({ type: 'ACCESS', ...options }))) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {

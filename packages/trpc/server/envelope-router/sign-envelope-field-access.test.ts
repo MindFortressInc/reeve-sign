@@ -19,6 +19,7 @@ const { recipientFindFirstMock, fieldFindFirstMock, userFindFirstMock, lockedFie
       envelope: { findUniqueOrThrow: vi.fn() },
       recipient: { findUniqueOrThrow: vi.fn() },
       field: { findMany: lockedFieldsMock },
+      user: { findFirst: vi.fn() },
     },
   };
 });
@@ -78,6 +79,7 @@ describe('envelope.field.sign access auth', () => {
     recipientFindFirstMock.mockResolvedValue({ ...recipient, envelope });
     fieldFindFirstMock.mockResolvedValue({ id: 9, type: FieldType.TEXT, envelope, recipient });
     userFindFirstMock.mockResolvedValue({ id: RECIPIENT_USER_ID });
+    txMock.user.findFirst.mockResolvedValue({ id: RECIPIENT_USER_ID });
     txMock.envelope.findUniqueOrThrow.mockResolvedValue({ ...envelope, authOptions: ACCOUNT_REQUIRED });
     txMock.recipient.findUniqueOrThrow.mockResolvedValue(recipient);
     lockedFieldsMock.mockRejectedValue(new Error(SENTINEL));
@@ -98,5 +100,20 @@ describe('envelope.field.sign access auth', () => {
     expect(lockedFieldsMock).not.toHaveBeenCalled();
 
     await expect(signAs(RECIPIENT_USER_ID)).rejects.toThrow(SENTINEL);
+    expect(userFindFirstMock).not.toHaveBeenCalled();
+  });
+
+  it('a recipient email changed while waiting for the lock revokes the old account', async () => {
+    recipientFindFirstMock.mockResolvedValue({ ...recipient, envelope: { ...envelope, authOptions: ACCOUNT_REQUIRED } });
+    txMock.recipient.findUniqueOrThrow.mockResolvedValue({ ...recipient, email: 'replacement@example.com' });
+
+    const findAccount = ({ where: { email } }: { where: { email: string } }) =>
+      email === recipient.email ? { id: RECIPIENT_USER_ID } : null;
+
+    userFindFirstMock.mockImplementation(findAccount);
+    txMock.user.findFirst.mockImplementation(findAccount);
+
+    await expect(signAs(RECIPIENT_USER_ID)).rejects.toMatchObject({ cause: { code: 'UNAUTHORIZED' } });
+    expect(lockedFieldsMock).not.toHaveBeenCalled();
   });
 });

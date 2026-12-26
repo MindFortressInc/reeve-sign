@@ -1,12 +1,13 @@
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { createDocumentAuthOptions } from '@documenso/lib/utils/document-auth';
+import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
 import { seedPendingDocument, seedPendingDocumentWithFullFields } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
 import { expect, test } from '@playwright/test';
 import { FieldType } from '@prisma/client';
 
-import { apiSignin, apiSignout } from '../fixtures/authentication';
+import { apiSignin, apiSignout, checkSessionValid } from '../fixtures/authentication';
 
 test('[DOCUMENT_AUTH]: should grant access when not required', async ({ page }) => {
   const { user, team } = await seedUser();
@@ -56,6 +57,16 @@ test('[DOCUMENT_AUTH]: should allow or deny access when required', async ({ page
       envelopeId: document.id,
     },
   });
+
+  const completionResponse = await page.request.post(
+    `${NEXT_PUBLIC_WEBAPP_URL()}/api/trpc/recipient.completeDocumentWithToken`,
+    {
+      data: {
+        json: { token: recipients[0].token, documentId: mapSecondaryIdToDocumentId(document.secondaryId) },
+      },
+    },
+  );
+  expect(completionResponse.status()).toBe(401);
 
   // Check that both are denied access.
   for (const recipient of recipients) {
@@ -114,6 +125,13 @@ for (const { action, procedure, internalVersion, input, insertedBefore } of [
     input: { fieldValue: { type: FieldType.TEXT, value: 'TEXT' } },
     insertedBefore: false,
   },
+  {
+    action: 'clearing a V2 field',
+    procedure: 'envelope.field.sign',
+    internalVersion: 2,
+    input: { fieldValue: { type: FieldType.TEXT, value: null } },
+    insertedBefore: true,
+  },
 ]) {
   test(`[DOCUMENT_AUTH]: ${action} directly needs the recipient's account`, async ({ page }) => {
     const { user: sender, team } = await seedUser();
@@ -152,6 +170,7 @@ for (const { action, procedure, internalVersion, input, insertedBefore } of [
 
     // Signed in as somebody else.
     await apiSignin({ page, email: sender.email });
+    expect(await checkSessionValid(page)).toBe(true);
     expect((await callRoute()).status()).toBe(401);
     expect(await isInserted()).toBe(insertedBefore);
 
