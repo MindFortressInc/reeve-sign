@@ -265,34 +265,18 @@ for (const internalVersion of [1, 2] as const) {
     expect(await getPdfStatus()).toBe(200);
     expect(await getSubmitStatus(user.email)).toBe(401);
     expect(await getSubmitStatus(visitor.email)).toBe(200);
+
+    // The V2 page signs as the account instead of asking for an email.
+    if (internalVersion === 2) {
+      await page.getByRole('button', { name: 'Complete' }).click();
+      await expect(page.getByLabel('Your Email')).not.toBeVisible();
+
+      await page.getByRole('button', { name: 'Sign' }).click();
+      await page.waitForURL(/\/sign/);
+      await expect(page.getByRole('heading', { name: 'Document Signed' })).toBeVisible();
+    }
   });
 }
-
-test('[DIRECT_TEMPLATES]: V2 direct template link signs as the account the recipient requires', async ({ page }) => {
-  const { user, team } = await seedUser();
-
-  const template = await seedDirectTemplate({
-    title: 'Recipient account direct link',
-    userId: user.id,
-    teamId: team.id,
-    internalVersion: 2,
-  });
-
-  await prisma.recipient.update({
-    where: { id: template.directLink?.directTemplateRecipientId },
-    data: { authOptions: createRecipientAuthOptions({ accessAuth: ['ACCOUNT'], actionAuth: [] }) },
-  });
-
-  await apiSignin({ page, email: user.email });
-  await page.goto(formatDirectTemplatePath(template.directLink?.token || ''));
-
-  await page.getByRole('button', { name: 'Complete' }).click();
-  await expect(page.getByLabel('Your Email')).not.toBeVisible();
-
-  await page.getByRole('button', { name: 'Sign' }).click();
-  await page.waitForURL(/\/sign/);
-  await expect(page.getByRole('heading', { name: 'Document Signed' })).toBeVisible();
-});
 
 test('[DIRECT_TEMPLATES]: use direct template link with 1 recipient', async ({ page }) => {
   const { team, owner, organisation } = await seedTeam({

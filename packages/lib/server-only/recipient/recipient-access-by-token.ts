@@ -6,10 +6,8 @@ import { isCompletedLinkExpired } from './completed-link-access';
 
 /**
  * DEV-23388: whether the recipient's access auth (e.g. ACCOUNT) holds for this
- * request, for routes that hold only the signing token. The signing pages check
- * it before they render, but the token file, attachment and field-file routes
- * are callable with the link alone. A boolean, so that each route refuses with
- * its own not-found answer; an unknown token is refused the same way.
+ * request, for routes that hold only the signing token. A boolean, so that each
+ * route refuses with its own not-found answer.
  */
 export const hasRecipientAccessByToken = async ({ token, userId }: { token: string; userId?: number }) => {
   const recipient = await prisma.recipient.findFirst({

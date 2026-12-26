@@ -232,7 +232,10 @@ beforeEach(() => {
   );
 });
 
-describe.each([...FILE_ROUTES, ...PROCEDURES])('$name by signing token', ({ request }) => {
+describe.each([
+  ...FILE_ROUTES.map((route) => ({ ...route, noPassAnswer: { status: 404 } })),
+  ...PROCEDURES.map((route) => ({ ...route, noPassAnswer: { code: 'UNAUTHORIZED' } })),
+])('$name by signing token', ({ request, noPassAnswer }) => {
   it("needs the recipient's account when one is required, and otherwise answers as for an unknown token", async () => {
     recipientNeeds(['ACCOUNT']);
 
@@ -254,18 +257,12 @@ describe.each([...FILE_ROUTES, ...PROCEDURES])('$name by signing token', ({ requ
   it('opens for a text-code signer with the pass alone', async () => {
     recipientNeeds(['SMS_CODE']);
 
-    expect(await request(TOKEN, null)).toMatchObject({ isOpen: false });
+    expect(await request(TOKEN, null)).toMatchObject({ isOpen: false, answer: noPassAnswer });
 
     requestCookieMock.mockReturnValue(`${getTextCodePassCookieName(recipient.id)}=${mintTextCodePass(recipient)}`);
 
     expect(await request(TOKEN, null)).toMatchObject({ isOpen: true });
   });
-});
-
-it.each(PROCEDURES)('$name still asks a text-code signer without the pass for their code', async ({ request }) => {
-  recipientNeeds(['SMS_CODE']);
-
-  expect(await request(TOKEN, null)).toMatchObject({ answer: { code: 'UNAUTHORIZED' } });
 });
 
 it.each(FILE_ROUTES)('$name opens for a QR certificate token without an account', async ({ request }) => {

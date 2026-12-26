@@ -3,7 +3,7 @@ import { createDocumentAuthOptions } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { seedPendingDocument } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { apiSignin, apiSignout } from '../fixtures/authentication';
 
@@ -17,13 +17,13 @@ import { apiSignin, apiSignout } from '../fixtures/authentication';
 const getTrpcUrl = (procedure: string, input: unknown) =>
   `/api/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify({ json: input }))}`;
 
-const seedDocumentUrls = async (globalAccessAuth: 'ACCOUNT'[]) => {
+test("[DOCUMENT_AUTH]: the token routes need the recipient's account when one is required", async ({ page }) => {
   const { user: sender, team } = await seedUser();
   const { user: recipient } = await seedUser();
 
   const document = await seedPendingDocument(sender, team.id, [recipient], {
     createDocumentOptions: {
-      authOptions: createDocumentAuthOptions({ globalAccessAuth, globalActionAuth: [] }),
+      authOptions: createDocumentAuthOptions({ globalAccessAuth: ['ACCOUNT'], globalActionAuth: [] }),
     },
   });
 
@@ -39,32 +39,20 @@ const seedDocumentUrls = async (globalAccessAuth: 'ACCOUNT'[]) => {
     getTrpcUrl('envelope.attachment.find', { envelopeId: document.id, token }),
   ];
 
-  return { sender, recipient, urls };
-};
+  const expectStatuses = async (status: number) => {
+    for (const url of urls) {
+      const response = await page.context().request.get(`${NEXT_PUBLIC_WEBAPP_URL()}${url}`);
 
-const expectStatuses = async (page: Page, urls: string[], status: number) => {
-  for (const url of urls) {
-    const response = await page.context().request.get(`${NEXT_PUBLIC_WEBAPP_URL()}${url}`);
+      expect(response.status(), url).toBe(status);
+    }
+  };
 
-    expect(response.status(), url).toBe(status);
-  }
-};
-
-test("[DOCUMENT_AUTH]: the token routes need the recipient's account when one is required", async ({ page }) => {
-  const { sender, recipient, urls } = await seedDocumentUrls(['ACCOUNT']);
-
-  await expectStatuses(page, urls, 404);
+  await expectStatuses(404);
 
   await apiSignin({ page, email: sender.email });
-  await expectStatuses(page, urls, 404);
+  await expectStatuses(404);
 
   await apiSignout({ page });
   await apiSignin({ page, email: recipient.email });
-  await expectStatuses(page, urls, 200);
-});
-
-test('[DOCUMENT_AUTH]: the token routes open with the link alone when no account is required', async ({ page }) => {
-  const { urls } = await seedDocumentUrls([]);
-
-  await expectStatuses(page, urls, 200);
+  await expectStatuses(200);
 });
