@@ -116,14 +116,14 @@ function hasSupportedInterpolationSyntax(ref: string): boolean {
 // whose name doesn't match Compose's grammar (e.g. digit-leading `${9VAR}`),
 // or whose trailing syntax Compose doesn't support (e.g. `${VAR/foo}`), is
 // left untouched, matching real Compose's literal-string fallback.
-function resolveInterpolationRefs(text: string): string {
+function resolveInterpolationRefs(text: string, placeholderFor = (name: string) => `placeholder-${name}`): string {
   let result = '';
   let i = 0;
   while (i < text.length) {
     const end = matchInterpolationEnd(text, i);
     const nameMatch = end === -1 ? null : text.slice(i + 2, end - 1).match(VAR_NAME);
     if (nameMatch && hasSupportedInterpolationSyntax(text.slice(i, end))) {
-      result += `placeholder-${nameMatch[0]}`;
+      result += placeholderFor(nameMatch[0]);
       i = end;
     } else {
       result += text[i];
@@ -191,6 +191,19 @@ function isInterpolationRef(value: string): boolean {
 const SECRET_SHAPED_NAME =
   /(SECRET|PASSWORD|PASSPHRASE|TOKEN|API_KEY|DSN|ACCESS_KEY|ENCRYPTION|CREDENTIAL|(?:DATABASE|REDIS|SMTP)_URL$|_KEY$)/;
 
+function hasJsonClosingPunctuation(text: string, tail: string): boolean {
+  if (!/^"[}\]]+[},\]]*(?:\s|$)/.test(tail)) {
+    return false;
+  }
+  try {
+    // Zero is valid both inside a JSON string and as a standalone value.
+    JSON.parse(resolveInterpolationRefs(text, () => '0'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Names of the secret-shaped `NAME=value` / `NAME: value` assignments written
 // inside `text` (an env file under `configs.*.content`, a script under
 // `command`) whose value is anything but one interpolation ref. Matches
@@ -203,14 +216,79 @@ function findEmbeddedSecretNames(text: string): string[] {
     const end = matchInterpolationEnd(rest, 0);
     const tail = rest.slice(end);
     // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`,
-    // and a quoted value must close right there.
-    const isClosed = tail.startsWith(match[2]) && /^["',;]*(?:\s|$)/.test(tail);
+    // and a quoted value must close right there. Braces and brackets are
+    // separators after a closed JSON string.
+    const isClosed =
+      tail.startsWith(match[2]) && (/^["',;]*(?:\s|$)/.test(tail) || hasJsonClosingPunctuation(text, tail));
     const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && isClosed;
     if (SECRET_SHAPED_NAME.test(match[1]) && !isRef) {
       names.push(match[1]);
     }
   }
   return names;
+}
+
+// Recognize a shell invocation with only options before its inline script.
+// Each list item is already an argument, including any spaces it contains.
+function isShellScriptArgument(prefix: unknown[]): boolean {
+  const [first] = prefix;
+  const wrapper = typeof first === 'string' ? first.match(/^(?:\S*\/)?(tini|dumb-init|env)$/)?.[1] : undefined;
+  let shellIndex = 0;
+  if (wrapper) {
+    const flags = wrapper === 'env' ? /^(?:-i|--ignore-environment)$/ : wrapper === 'tini' ? /^-[gsvw]+$/ : /^-[cv]+$/;
+    const afterFlags = prefix.slice(1).findIndex((arg) => typeof arg !== 'string' || !flags.test(arg));
+    shellIndex = afterFlags === -1 ? prefix.length : afterFlags + 1;
+    if (prefix[shellIndex] === '--') {
+      shellIndex += 1;
+    }
+    if (wrapper === 'env') {
+      for (const arg of prefix.slice(shellIndex)) {
+        if (typeof arg !== 'string' || !arg.includes('=')) {
+          break;
+        }
+        shellIndex += 1;
+      }
+    }
+  }
+  const executable = prefix[shellIndex];
+  if (typeof executable !== 'string' || !/^(?:\S*\/)?(?:ba|da|a|k|z)?sh$/.test(executable)) {
+    return false;
+  }
+
+  const options = prefix.slice(shellIndex + 1);
+  let hasCommandFlag = false;
+  for (let index = 0; index < options.length; index++) {
+    const option = options[index];
+    if (option === '--' || option === '-') {
+      return hasCommandFlag && index === options.length - 1;
+    }
+    if (typeof option !== 'string' || !/^(?:[+-][A-Za-z]+|--(?:login|noprofile|norc|posix|restricted))$/.test(option)) {
+      return false;
+    }
+    hasCommandFlag ||= /^-[A-Za-z]*c/.test(option);
+    if (/^[+-][A-Za-z]*[oO]/.test(option)) {
+      const optionName = options[index + 1];
+      if (typeof optionName !== 'string' || !/^\w+$/.test(optionName)) {
+        return false;
+      }
+      index += 1;
+    }
+  }
+  return hasCommandFlag;
+}
+
+function readEntrypointArgs(entrypoint: unknown): unknown[] {
+  if (typeof entrypoint !== 'string') {
+    return Array.isArray(entrypoint) ? entrypoint : [];
+  }
+  const words = entrypoint.match(/(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+/g) ?? [];
+  return words.map((word) =>
+    word.replace(
+      /"((?:[^"\\]|\\.)*)"|'([^']*)'|\\(.)/g,
+      (_, doubleQuoted, singleQuoted, escaped) =>
+        doubleQuoted?.replace(/\\(["\\$`])/g, '$1') ?? singleQuoted ?? escaped,
+    ),
+  );
 }
 
 // DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
@@ -221,24 +299,38 @@ function findEmbeddedSecretNames(text: string): string[] {
 // old line scan. Reports each offender's path, never its value.
 function findSecretLiteralOffenders(composeText: string): string[] {
   const offenders: string[] = [];
-  const visit = (node: unknown, path: string): void => {
+  const visit = (node: unknown, path: string, entrypoint?: unknown): void => {
     if (typeof node !== 'object' || node === null) {
       return;
     }
     const isEnvList = Array.isArray(node) && /(?:^|\.)(?:environment|args)\.$/.test(path);
+    const isCommandList = Array.isArray(node) && /(?:^|\.)(?:command|entrypoint)\.$/.test(path);
+    const entrypointArgs = readEntrypointArgs(entrypoint);
     for (const [key, child] of Object.entries(node)) {
+      // A command list's `NAME=value` item is one argument, spaces included,
+      // unless it is a shell's script. Compose runs `entrypoint` + `command` as
+      // one command line, so the shell may be named in either.
+      const isAssignmentArg =
+        isCommandList &&
+        typeof child === 'string' &&
+        /^[A-Z_][A-Z0-9_]*=/.test(child) &&
+        !isShellScriptArgument([...entrypointArgs, ...node.slice(0, Number(key))]);
       // An env list's `NAME=value` item splits at its first `=`; a bare `NAME`
       // item (like a null mapping value) passes the host env through: no literal.
-      const eq = isEnvList && typeof child === 'string' ? child.indexOf('=') : -1;
+      const eq = (isEnvList || isAssignmentArg) && typeof child === 'string' ? child.indexOf('=') : -1;
       const name = eq === -1 ? key : String(child).slice(0, eq);
       const value: unknown = eq === -1 ? child : String(child).slice(eq + 1);
       // Only a plain mapping or list has entries to walk: a `!!binary`,
       // `!!timestamp` or `!!set` value is a JS object too, but a literal.
       if (Array.isArray(value) || Object.prototype.toString.call(value) === '[object Object]') {
-        visit(value, `${path}${name}.`);
+        visit(value, `${path}${name}.`, name === 'command' && 'entrypoint' in node ? node.entrypoint : undefined);
       } else if (SECRET_SHAPED_NAME.test(name)) {
-        if (value !== null && (typeof value !== 'string' || !isInterpolationRef(value.trim()))) {
-          offenders.push(path + name);
+        if (
+          value !== null &&
+          (typeof value !== 'string' || !isInterpolationRef(isAssignmentArg ? value : value.trim()))
+        ) {
+          // A padded argument can look like an empty assignment. Report its index.
+          offenders.push(path + (isAssignmentArg && (value === '' || value === '=') ? key : name));
         }
       } else if (typeof value === 'string') {
         offenders.push(...findEmbeddedSecretNames(value).map((embedded) => `${path}${key}.${embedded}`));
@@ -547,6 +639,114 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       ].join('\n'),
     );
     expect(offenders).toEqual(['services.app.command.0.API_TOKEN']);
+  });
+
+  it('reads a command or entrypoint list item that starts with NAME= as one argument (DEV-23156)', () => {
+    const offenders = findSecretLiteralOffenders(
+      [
+        'services:',
+        '  app:',
+        '    entrypoint:',
+        '      - env',
+        '      - "API_TOKEN=${PREFIX} hard-coded-secret"',
+        '      - SMTP_PASSWORD=${SMTP_PASSWORD}',
+        '    command:',
+        '      - "NEXT_PRIVATE_SIGNING_PASSPHRASE=${PREFIX} hunter2"',
+        '      - "API_TOKEN= ${API_TOKEN}"',
+        '      - "SMTP_PASSWORD=${SMTP_PASSWORD} "',
+        '      - "_API_TOKEN=${PREFIX} hard-coded-secret"',
+        '  script-file:',
+        '    entrypoint: [/bin/sh, /docker-entrypoint.sh]',
+        '    command: [app, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        '  ordinary-args:',
+        '    entrypoint: [app]',
+        '    command: [sh, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        '  script-args:',
+        '    command: [sh, -c, ./start.sh, sh, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        '  one-arg:',
+        '    command: [app, "sh -c", "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        '  after-options:',
+        '    command: [sh, --, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        // Base64 padding, not a name: its text must not be reported.
+        '  base64:',
+        '    command: [app, "aGVsbG8TOKEN=="]',
+        '  ambiguous-padding:',
+        '    command: [app, "APITOKENAAA="]',
+        // In a shell's script the text after the space is a command, not the value.
+        '  script:',
+        '    command: [bash, -euo, pipefail, -ce, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  split-script:',
+        '    entrypoint: [/bin/sh, -c]',
+        '    command: ["API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  scalar-entrypoint:',
+        '    entrypoint: /bin/bash --noprofile -e',
+        '    command: [-c, "API_TOKEN=${API_TOKEN} ./start.sh", label, "SMTP_PASSWORD=${PREFIX} hard-coded-secret"]',
+        '  quoted-entrypoint:',
+        `    entrypoint: '"/bin/sh" -c'`,
+        '    command: ["API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  options-after-c:',
+        '    command: [sh, -c, -e, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  wrapped-shell:',
+        '    entrypoint: [tini, --]',
+        '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  wrapped-shell-with-option:',
+        '    entrypoint: [tini, -g, --]',
+        '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  dumb-init-shell:',
+        '    command: [dumb-init, -c, --, sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  env-shell:',
+        '    command: [env, -i, PORT=3000, sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual([
+      'services.app.entrypoint.API_TOKEN',
+      'services.app.command.NEXT_PRIVATE_SIGNING_PASSPHRASE',
+      'services.app.command.API_TOKEN',
+      'services.app.command.SMTP_PASSWORD',
+      'services.app.command._API_TOKEN',
+      'services.script-file.command.API_TOKEN',
+      'services.ordinary-args.command.API_TOKEN',
+      'services.script-args.command.API_TOKEN',
+      'services.one-arg.command.API_TOKEN',
+      'services.after-options.command.API_TOKEN',
+      'services.ambiguous-padding.command.1',
+      'services.scalar-entrypoint.command.SMTP_PASSWORD',
+    ]);
+  });
+
+  it('accepts a closing brace or bracket after a reference inside a string (DEV-23156)', () => {
+    const offenders = findSecretLiteralOffenders(
+      [
+        'configs:',
+        '  object:',
+        '    content: |',
+        '      {"API_TOKEN":"${API_TOKEN}"}',
+        '  list:',
+        '    content: |',
+        '      ["API_TOKEN=${API_TOKEN}"]',
+        // Valid JSON only once compose has filled in the number.
+        '  template:',
+        '    content: |',
+        '      {"PORT":${PORT}, "API_TOKEN":"${API_TOKEN}"}',
+        '  literal:',
+        '    content: |',
+        '      {"API_TOKEN":"${API_TOKEN}hard-coded-secret"}',
+        '  dotenv:',
+        '    content: API_TOKEN=${API_TOKEN}]',
+        '  literal-list:',
+        '    content: \'["API_TOKEN=${API_TOKEN}]"]\'',
+        'services:',
+        '  script:',
+        '    command: >',
+        '      API_TOKEN="${API_TOKEN}"] ./start.sh',
+      ].join('\n'),
+    );
+    expect(offenders).toEqual([
+      'configs.literal.content.API_TOKEN',
+      'configs.dotenv.content.API_TOKEN',
+      'configs.literal-list.content.API_TOKEN',
+      'services.script.command.API_TOKEN',
+    ]);
   });
 });
 
