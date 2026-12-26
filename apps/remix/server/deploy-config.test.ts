@@ -724,7 +724,9 @@ describe('sign vhost log masking (DEV-23126)', () => {
     ...new Set(tokenRoutes),
     // React Router fetches a page's loader data from `<path>.data`.
     '/sign/$token/complete.data',
-    // Served by Hono (server/api/files/files.ts), not by a route file.
+    // Served by Hono (server/api/files), not by a route file.
+    '/api/files/token/$token/envelopeItem/envelope_item_1',
+    '/api/files/token/$token/envelope/envelope_1/envelopeItem/envelope_item_1/dataId/data_1/current/item.pdf',
     '/api/files/token/$token/envelopeItem/envelope_item_1/download/signed',
   ])('masks only the token of %s', (route) => {
     const line = renderAccessLogLine(route.replace(/\$\w+/, TOKEN));
@@ -756,6 +758,9 @@ describe('sign vhost log masking (DEV-23126)', () => {
     `/https://sign.meetreeve.com/sign/${TOKEN}`,
     `/sign/https://sign.meetreeve.com/sign/${TOKEN}`,
     `/share/sign/${TOKEN}/complete`,
+    `/sign/x/envelope/sign/${TOKEN}`,
+    `/share/x/envelope${TOKEN}`,
+    `/api/files/token/x/envelopeItem/envelope_item_1/download/sign/${TOKEN}`,
     `/embed/v1/authoring/document/create?token=${TOKEN}`,
     `/embed/v1/authoring/document/create?%74oken=${ENCODED_TOKEN}`,
     `/api/v2/envelope?page=1&token=${TOKEN}`,
@@ -780,6 +785,12 @@ describe('sign vhost log masking (DEV-23126)', () => {
     `/sign/${TOKEN}`,
   ])('logs no token for the malformed Referer %s', (referer) => {
     expect(renderAccessLogLine('/assets/app.js', referer)).toContain('"[masked]" "test-agent"');
+  });
+
+  it('masks when a map regex errors', () => {
+    // nginx then uses `default`, and does so for a path that hits PCRE's match limit.
+    const defaults = nginxMaps.map(({ entries }) => entries.find(({ key }) => key === 'default')?.value);
+    expect(defaults).toEqual(['/[masked]', '?[masked]', '[masked]']);
   });
 
   it('keeps the method, path, status, timing and Referer origin', () => {
