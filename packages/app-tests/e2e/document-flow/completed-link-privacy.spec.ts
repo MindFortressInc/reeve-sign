@@ -20,12 +20,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const seedExpiredCompletedDocument = async (recipient: User | string) => {
   const { user: sender, team } = await seedUser();
   const title = `Mutual NDA ${nanoid(6)}`;
+  const qrToken = `qr_${nanoid()}`;
 
   const document = await seedCompletedDocument(sender, team.id, [recipient]);
 
   await prisma.envelope.update({
     where: { id: document.id },
-    data: { title, completedAt: new Date(Date.now() - 8 * DAY_MS) },
+    data: { title, qrToken, completedAt: new Date(Date.now() - 8 * DAY_MS) },
   });
 
   const { token, email } = await prisma.recipient.findFirstOrThrow({
@@ -42,14 +43,17 @@ const seedExpiredCompletedDocument = async (recipient: User | string) => {
     JSON.stringify({ json: { envelopeId: document.id, access: { type: 'recipient', token } } }),
   );
 
+  const multiSignInput = encodeURIComponent(JSON.stringify({ json: { token } }));
+
   const pdfUrls = [
     `/api/trpc/envelope.item.getManyByToken?input=${itemsByTokenInput}`,
+    `/api/trpc/embeddingPresign.getMultiSignDocument?input=${multiSignInput}`,
     `/api/files/token/${token}/envelopeItem/${item.id}`,
     `/api/files/token/${token}/envelopeItem/${item.id}/download/signed`,
     `/api/files/token/${token}/envelope/${document.id}/envelopeItem/${item.id}/dataId/${item.documentDataId}/current/item.pdf`,
   ];
 
-  return { sender, envelopeId: document.id, title, token, recipientEmail: email, pdfUrls };
+  return { sender, envelopeId: document.id, title, qrToken, token, recipientEmail: email, pdfUrls };
 };
 
 const expectPdfStatuses = async (request: APIRequestContext, urls: string[], status: number) => {
@@ -165,6 +169,26 @@ test('[COMPLETED_LINK_PRIVACY]: past 7 days the owner session still sees the ful
   await expect(page.getByText('Document Signed')).toBeVisible();
 
   await expectPdfStatuses(page.request, pdfUrls, 200);
+});
+
+test('[COMPLETED_LINK_PRIVACY]: past 7 days the multisign embed hides an expired document', async ({ page }) => {
+  const recipientEmail = `signer-${nanoid(8)}@example.com`.toLowerCase();
+  const { sender, token, title, qrToken } = await seedExpiredCompletedDocument(recipientEmail);
+  const multisignUrl = `/embed/v1/multisign?token=${token}`;
+
+  const strangerHtml = await (await page.request.get(multisignUrl)).text();
+
+  for (const value of [recipientEmail, title, qrToken]) {
+    expect(strangerHtml).not.toContain(value);
+  }
+
+  await page.goto(multisignUrl);
+  await expect(page.getByTestId('completed-link-expired')).toBeVisible();
+  await expect(page.getByText('All documents have been completed!')).toHaveCount(0);
+
+  // The owner's session still opens it.
+  await apiSignin({ page, email: sender.email, redirectPath: multisignUrl });
+  await expect(page.getByText(title)).toBeVisible();
 });
 
 test('[COMPLETED_LINK_PRIVACY]: a share link follows the same 7-day rule and never leaves the site', async ({

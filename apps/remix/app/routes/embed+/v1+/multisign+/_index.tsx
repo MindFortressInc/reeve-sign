@@ -1,6 +1,7 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
+import { canViewCompletedLink } from '@documenso/lib/server-only/recipient/completed-link-access';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { ZSignDocumentEmbedDataSchema } from '@documenso/lib/types/embed-document-sign-schema';
 import { Trans } from '@lingui/react/macro';
@@ -12,6 +13,7 @@ import { BrandingLogo } from '~/components/general/branding-logo';
 import { DocumentSigningAuthProvider } from '~/components/general/document-signing/document-signing-auth-provider';
 import { DocumentSigningProvider } from '~/components/general/document-signing/document-signing-provider';
 import { DocumentSigningRecipientProvider } from '~/components/general/document-signing/document-signing-recipient-provider';
+import { CompletedLinkExpired } from '~/components/general/document/completed-link-expired';
 import { injectCss } from '~/utils/css-vars';
 import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
 
@@ -26,7 +28,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const tokens = url.searchParams.getAll('token');
 
-  const envelopes = await Promise.all(
+  const allEnvelopes = await Promise.all(
     tokens.map(async (token) => {
       const document = await getDocumentAndSenderByToken({
         token,
@@ -35,6 +37,18 @@ export async function loader({ request }: Route.LoaderArgs) {
       const recipient = await getRecipientByToken({ token });
 
       return { document, recipient };
+    }),
+  );
+
+  // DEV-15840: same 7-day rule as /sign/<token>/complete. This data carries the qrToken and item
+  // ids that download the signed PDF. Only expired documents are dropped, so a bundle stays signable.
+  const envelopes = allEnvelopes.filter(({ document, recipient }) =>
+    canViewCompletedLink({
+      status: document.status,
+      completedAt: document.completedAt,
+      sessionUser: user,
+      recipientEmail: recipient.email,
+      ownerId: document.userId,
     }),
   );
 
@@ -47,6 +61,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       user,
       hidePoweredBy: false,
       allowWhitelabelling: false,
+      expiredSignInPath:
+        tokens.length > 0 ? `/signin?returnTo=${encodeURIComponent(`${url.pathname}${url.search}`)}` : null,
     });
   }
 
@@ -60,11 +76,13 @@ export async function loader({ request }: Route.LoaderArgs) {
     user,
     hidePoweredBy,
     allowWhitelabelling,
+    expiredSignInPath: null,
   });
 }
 
 export default function MultisignPage() {
-  const { envelopes, user, hidePoweredBy, allowWhitelabelling } = useSuperLoaderData<typeof loader>();
+  const { envelopes, user, hidePoweredBy, allowWhitelabelling, expiredSignInPath } =
+    useSuperLoaderData<typeof loader>();
 
   const revalidator = useRevalidator();
 
@@ -181,7 +199,10 @@ export default function MultisignPage() {
   };
 
   useEffect(() => {
-    if (envelopes.every((envelope) => envelope.recipient.signingStatus !== SigningStatus.NOT_SIGNED)) {
+    if (
+      envelopes.length > 0 &&
+      envelopes.every((envelope) => envelope.recipient.signingStatus !== SigningStatus.NOT_SIGNED)
+    ) {
       onAllDocumentsCompleted();
     }
   }, [envelopes]);
@@ -222,6 +243,10 @@ export default function MultisignPage() {
     // !: re-renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  if (expiredSignInPath) {
+    return <CompletedLinkExpired signInPath={expiredSignInPath} isSignedIn={!!user} />;
+  }
 
   // If a document is selected, show the signing view
   if (selectedDocument && selectedRecipient) {

@@ -3,6 +3,7 @@ import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document
 import { viewedDocument } from '@documenso/lib/server-only/document/viewed-document';
 import { getCompletedFieldsForToken } from '@documenso/lib/server-only/field/get-completed-fields-for-token';
 import { getFieldsForToken } from '@documenso/lib/server-only/field/get-fields-for-token';
+import { canViewCompletedLink } from '@documenso/lib/server-only/recipient/completed-link-access';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 
@@ -40,7 +41,18 @@ export const getMultiSignDocumentRoute = procedure
         getCompletedFieldsForToken({ token }).catch(() => []),
       ]);
 
-      if (!document || !recipient) {
+      // DEV-15840: same 7-day rule as /sign/<token>/complete; documentData can hold the PDF itself.
+      if (
+        !document ||
+        !recipient ||
+        !canViewCompletedLink({
+          status: document.status,
+          completedAt: document.completedAt,
+          sessionUser: user,
+          recipientEmail: recipient.email,
+          ownerId: document.userId,
+        })
+      ) {
         throw new AppError(AppErrorCode.NOT_FOUND, {
           message: 'Document or recipient not found',
         });
