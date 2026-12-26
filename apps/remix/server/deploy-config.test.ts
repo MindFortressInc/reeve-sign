@@ -213,6 +213,9 @@ function findEmbeddedSecretNames(text: string): string[] {
   return names;
 }
 
+// The words before a shell's inline script, as in `/bin/sh -c <script>`.
+const SHELL_SCRIPT_FLAG = /(?:^|[\s/])(?:ba|da|a|k|z)?sh\s(?:.*\s)?-\w*c\w*$/;
+
 // DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
 // resolution erases the `:?` messages and `:-` defaults this check must see --
 // so quoted, next-line and block (`|`/`>`) values are read as compose reads
@@ -221,7 +224,7 @@ function findEmbeddedSecretNames(text: string): string[] {
 // old line scan. Reports each offender's path, never its value.
 function findSecretLiteralOffenders(composeText: string): string[] {
   const offenders: string[] = [];
-  const visit = (node: unknown, path: string): void => {
+  const visit = (node: unknown, path: string, entrypoint?: unknown): void => {
     if (typeof node !== 'object' || node === null) {
       return;
     }
@@ -229,9 +232,11 @@ function findSecretLiteralOffenders(composeText: string): string[] {
     const isCommandList = Array.isArray(node) && /(?:^|\.)(?:command|entrypoint)\.$/.test(path);
     for (const [key, child] of Object.entries(node)) {
       // A command list's `NAME=value` item is one argument, spaces included,
-      // unless it is the script that follows a shell's `-c`.
+      // unless it is a shell's script. Compose runs `entrypoint` + `command` as
+      // one command line, so the shell may be named in either.
+      const wordsBefore = isCommandList ? [entrypoint, node.slice(0, Number(key))].flat().join(' ') : '';
       const isAssignmentArg =
-        isCommandList && /^\w+=/.test(String(child)) && !/^-\w*c$/.test(String(node[Number(key) - 1]));
+        isCommandList && /^[A-Z][A-Z0-9_]*=/.test(String(child)) && !SHELL_SCRIPT_FLAG.test(wordsBefore);
       // An env list's `NAME=value` item splits at its first `=`; a bare `NAME`
       // item (like a null mapping value) passes the host env through: no literal.
       const eq = (isEnvList || isAssignmentArg) && typeof child === 'string' ? child.indexOf('=') : -1;
@@ -240,7 +245,7 @@ function findSecretLiteralOffenders(composeText: string): string[] {
       // Only a plain mapping or list has entries to walk: a `!!binary`,
       // `!!timestamp` or `!!set` value is a JS object too, but a literal.
       if (Array.isArray(value) || Object.prototype.toString.call(value) === '[object Object]') {
-        visit(value, `${path}${name}.`);
+        visit(value, `${path}${name}.`, name === 'command' && 'entrypoint' in node ? node.entrypoint : undefined);
       } else if (SECRET_SHAPED_NAME.test(name)) {
         if (value !== null && (typeof value !== 'string' || !isInterpolationRef(value.trim()))) {
           offenders.push(path + name);
@@ -565,14 +570,20 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '      - SMTP_PASSWORD=${SMTP_PASSWORD}',
         '    command:',
         '      - "NEXT_PRIVATE_SIGNING_PASSPHRASE=${PREFIX} hunter2"',
-        '  scripted:',
-        // After `-c` the item is a script: the text after the space is a command.
-        '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  not-a-shell:',
+        '    command: [app, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        // In a shell's script the text after the space is a command, not the value.
+        '  script:',
+        '    command: [bash, -ce, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  split-script:',
+        '    entrypoint: [/bin/sh, -c]',
+        '    command: ["API_TOKEN=${API_TOKEN} ./start.sh"]',
       ].join('\n'),
     );
     expect(offenders).toEqual([
       'services.app.entrypoint.API_TOKEN',
       'services.app.command.NEXT_PRIVATE_SIGNING_PASSPHRASE',
+      'services.not-a-shell.command.API_TOKEN',
     ]);
   });
 
