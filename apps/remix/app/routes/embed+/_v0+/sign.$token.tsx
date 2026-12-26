@@ -9,6 +9,7 @@ import { getEnvelopeRequiredAccessData } from '@documenso/lib/server-only/envelo
 import { getCompletedFieldsForToken } from '@documenso/lib/server-only/field/get-completed-fields-for-token';
 import { getFieldsForToken } from '@documenso/lib/server-only/field/get-fields-for-token';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
+import { canViewCompletedLink } from '@documenso/lib/server-only/recipient/completed-link-access';
 import { getIsRecipientsTurnToSign } from '@documenso/lib/server-only/recipient/get-is-recipient-turn';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { getRecipientsForAssistant } from '@documenso/lib/server-only/recipient/get-recipients-for-assistant';
@@ -54,9 +55,18 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
     getCompletedFieldsForToken({ token }).catch(() => []),
   ]);
 
-  // `document.directLink` is always available but we're doing this to
-  // satisfy the type checker.
-  if (!document || !recipient) {
+  // The V1 payload can contain the signed PDF data and its certificate token.
+  if (
+    !document ||
+    !recipient ||
+    !canViewCompletedLink({
+      status: document.status,
+      completedAt: document.completedAt,
+      sessionUser: user,
+      recipientEmail: recipient.email,
+      ownerId: document.userId,
+    })
+  ) {
     throw new Response('Not found', { status: 404 });
   }
 
