@@ -3,6 +3,7 @@ import { type TRecipientAccessAuth, ZRecipientAccessAuthSchema } from '@documens
 import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { fieldsContainUnsignedRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { zEmail } from '@documenso/lib/utils/zod';
+import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
 import {
   Dialog,
@@ -102,6 +103,8 @@ export const DocumentSigningCompleteDialog = ({
 
   const [showDialog, setShowDialog] = useState(false);
 
+  const [hasSubmitError, setHasSubmitError] = useState(false);
+
   const [showTwoFactorForm, setShowTwoFactorForm] = useState(false);
   const [twoFactorValidationError, setTwoFactorValidationError] = useState<string | null>(null);
 
@@ -142,12 +145,16 @@ export const DocumentSigningCompleteDialog = ({
         name: defaultNextSigner?.name ?? '',
         email: defaultNextSigner?.email ?? '',
       });
+
+      setHasSubmitError(false);
     }
 
     setShowDialog(open);
   };
 
   const onFormSubmit = async (data: TNextSignerFormSchema) => {
+    setHasSubmitError(false);
+
     try {
       let recipientOverridePayload: { name: string; email: string } | undefined;
 
@@ -187,6 +194,10 @@ export const DocumentSigningCompleteDialog = ({
 
         return;
       }
+
+      // DEV-22603: never fail silently. With every field filled in, the page
+      // looks finished while the document is still unsigned.
+      setHasSubmitError(true);
     }
   };
 
@@ -365,6 +376,17 @@ export const DocumentSigningCompleteDialog = ({
                 )}
 
                 <DocumentSigningDisclosure />
+
+                {hasSubmitError && (
+                  <Alert variant="destructive" className="mt-4">
+                    <AlertTitle>
+                      <Trans>This document isn't finished yet</Trans>
+                    </AlertTitle>
+                    <AlertDescription>
+                      <Trans>We couldn't submit it. Please try again.</Trans>
+                    </AlertDescription>
+                  </Alert>
+                )}
 
                 <DialogFooter className="mt-4">
                   <Button

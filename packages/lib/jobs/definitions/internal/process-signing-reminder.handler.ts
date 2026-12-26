@@ -23,6 +23,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE, DOCUMENT_EMAIL_TYPE } from '../../../types/doc
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../../types/webhook-payload';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { isRecipientAwaitingCompletion } from '../../../utils/recipient-awaiting-completion';
 import { isRecipientEmailValidForSending } from '../../../utils/recipients';
 import { renderCustomEmailTemplate } from '../../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
@@ -68,6 +69,7 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
           documentMeta: true,
           user: true,
           recipients: true,
+          fields: true,
           team: {
             select: {
               name: true,
@@ -142,6 +144,18 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
     );
   }
 
+  // DEV-22603: a signer who filled in everything and left thinks they are done,
+  // so "please sign" reads as a mistake. Say that one step is left instead.
+  const isAwaitingCompletion = isRecipientAwaitingCompletion({
+    recipient,
+    envelopeFields: envelope.fields,
+    internalVersion: envelope.internalVersion,
+  });
+
+  if (isAwaitingCompletion) {
+    emailSubject = i18n._(msg`One step left: finish "${envelope.title}"`);
+  }
+
   const emailMessage = envelope.documentMeta.message
     ? renderCustomEmailTemplate(envelope.documentMeta.message, customEmailTemplate)
     : undefined;
@@ -160,6 +174,7 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
     signDocumentLink,
     customBody: emailMessage,
     role: recipient.role,
+    isAwaitingCompletion,
   });
 
   const [html, text] = await Promise.all([

@@ -97,6 +97,7 @@ const buildEnvelope = ({
   source,
   internalVersion: 1,
   recipients: [RECIPIENT],
+  fields: [],
   team: TEAM,
   user: SENDER,
   documentMeta: {

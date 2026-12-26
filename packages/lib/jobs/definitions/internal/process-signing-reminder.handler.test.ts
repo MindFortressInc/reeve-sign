@@ -62,6 +62,8 @@ const recipientWithEmail = (email: string) => ({
     teamId: 1,
     team: { name: 'Team' },
     recipients: [],
+    fields: [],
+    internalVersion: 1,
     documentMeta: {
       distributionMethod: DocumentDistributionMethod.EMAIL,
       emailSettings: null,
