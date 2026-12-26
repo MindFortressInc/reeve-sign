@@ -1,9 +1,11 @@
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { createDocumentAuthOptions } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
-import { seedPendingDocument } from '@documenso/prisma/seed/documents';
+import { seedCompletedDocument, seedPendingDocument } from '@documenso/prisma/seed/documents';
+import { seedTeamEmail } from '@documenso/prisma/seed/teams';
 import { seedUser } from '@documenso/prisma/seed/users';
 import { expect, test } from '@playwright/test';
+import { nanoid } from 'nanoid';
 
 import { apiSignin, apiSignout } from '../fixtures/authentication';
 
@@ -55,4 +57,24 @@ test("[DOCUMENT_AUTH]: the token routes need the recipient's account when one is
   await apiSignout({ page });
   await apiSignin({ page, email: recipient.email });
   await expectStatuses(200);
+});
+
+test('[DOCUMENT_AUTH]: the owner still downloads a document sent to their team email', async ({ page }) => {
+  const { user: owner, team } = await seedUser();
+  const teamEmail = `team-${nanoid()}@test.documenso.com`.toLowerCase();
+
+  await seedTeamEmail({ email: teamEmail, teamId: team.id });
+  await seedCompletedDocument(owner, team.id, [teamEmail], {
+    createDocumentOptions: {
+      completedAt: new Date(),
+      authOptions: createDocumentAuthOptions({ globalAccessAuth: ['ACCOUNT'], globalActionAuth: [] }),
+    },
+  });
+
+  await apiSignin({ page, email: owner.email, redirectPath: `/t/${team.url}/documents` });
+  await page.getByRole('button', { name: 'Download' }).click();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Signed' }).click();
+  await downloadPromise;
 });

@@ -38,10 +38,11 @@ export const DocumentsTableActionButton = ({ row }: DocumentsTableActionButtonPr
   const role = recipient?.role;
   const isCurrentTeamDocument = team && row.team?.url === team.url;
 
-  // DEV-23388: a team email's signing token does not open a document that requires an
-  // account, so whoever manages the document downloads it with their session instead.
-  const isOwnToken = recipient?.email === user.email;
-  const downloadToken = !isOwnToken && (isOwner || isCurrentTeamDocument) ? undefined : recipient?.token;
+  // DEV-23388: a team email's token does not open a document that requires an account, so
+  // use the viewer's own token, else the session of whoever manages the document.
+  const ownRecipient = row.recipients.find((item) => item.email === user.email);
+  const canManageDocument = isOwner || isCurrentTeamDocument;
+  const downloadToken = ownRecipient?.token ?? (canManageDocument ? undefined : recipient?.token);
 
   const documentsPath = formatDocumentsPath(team.url);
   const formatPath = `${documentsPath}/${row.envelopeId}/edit`;
