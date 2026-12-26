@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { getIpAddress } from './get-ip-address';
+import { getTrustedIpAddress } from './get-ip-address';
 
 const ZIpSchema = z.string().ip();
 
@@ -42,17 +42,7 @@ export type ApiRequestMetadata = {
 };
 
 export const extractRequestMetadata = (req: Request): RequestMetadata => {
-  let ip: string | undefined;
-
-  try {
-    ip = getIpAddress(req);
-  } catch {
-    // Do nothing.
-  }
-
-  const parsedIp = ZIpSchema.safeParse(ip);
-
-  const ipAddress = parsedIp.success ? parsedIp.data : undefined;
+  const ipAddress = getTrustedIpAddress(req);
   const userAgent = req.headers.get('user-agent');
 
   return {
