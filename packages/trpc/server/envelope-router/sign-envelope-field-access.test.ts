@@ -1,11 +1,10 @@
 import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// DEV-21710: the V2 field route re-checks the recipient's access auth against the
-// policy it reads under the envelope lock. The access check is the real one; the
-// database is stubbed, and the read right after the check is a sentinel, so a
-// test can tell the route got past it. The check before the lock is covered over
-// HTTP by app-tests/e2e/document-auth/access-auth.spec.ts.
+// DEV-21710: the V2 field route checks the recipient's access auth before it takes
+// the envelope lock, and again against the policy it reads under the lock. The
+// access check is the real one; the database is stubbed, and the read right after
+// the second check is a sentinel, so a test can tell the route got past it.
 
 const { recipientFindFirstMock, fieldFindFirstMock, userFindFirstMock, lockedFieldsMock, txMock } = vi.hoisted(() => {
   const lockedFieldsMock = vi.fn();
@@ -38,6 +37,25 @@ const { signEnvelopeFieldRoute } = await import('./sign-envelope-field');
 
 const SENTINEL = 'got past the access check';
 const RECIPIENT_USER_ID = 42;
+const ACCOUNT_REQUIRED = { globalAccessAuth: ['ACCOUNT'], globalActionAuth: [] };
+
+const envelope = {
+  id: 'envelope_1',
+  internalVersion: 2,
+  status: DocumentStatus.PENDING,
+  deletedAt: null,
+  authOptions: null,
+};
+
+const recipient = {
+  id: 7,
+  envelopeId: envelope.id,
+  token: 'signer-token',
+  email: 'signer@example.com',
+  role: RecipientRole.SIGNER,
+  signingStatus: SigningStatus.NOT_SIGNED,
+  authOptions: null,
+};
 
 const createCaller = createCallerFactory(router({ sign: signEnvelopeFieldRoute }));
 const logger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), child: () => logger };
@@ -53,39 +71,23 @@ const signAs = async (userId: number | null) =>
     metadata: { requestMetadata: {}, source: 'app', auth: null },
   } as never).sign({ token: 'signer-token', fieldId: 9, fieldValue: { type: FieldType.TEXT, value: 'TEXT' } });
 
-describe('envelope.field.sign access auth under the envelope lock', () => {
+describe('envelope.field.sign access auth', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    const envelope = {
-      id: 'envelope_1',
-      internalVersion: 2,
-      status: DocumentStatus.PENDING,
-      deletedAt: null,
-      authOptions: null,
-    };
-
-    const recipient = {
-      id: 7,
-      envelopeId: envelope.id,
-      token: 'signer-token',
-      email: 'signer@example.com',
-      role: RecipientRole.SIGNER,
-      signingStatus: SigningStatus.NOT_SIGNED,
-      authOptions: null,
-    };
 
     recipientFindFirstMock.mockResolvedValue({ ...recipient, envelope });
     fieldFindFirstMock.mockResolvedValue({ id: 9, type: FieldType.TEXT, envelope, recipient });
     userFindFirstMock.mockResolvedValue({ id: RECIPIENT_USER_ID });
-
-    // The sender starts requiring an account while the request waits for the lock.
-    txMock.envelope.findUniqueOrThrow.mockResolvedValue({
-      ...envelope,
-      authOptions: { globalAccessAuth: ['ACCOUNT'], globalActionAuth: [] },
-    });
+    txMock.envelope.findUniqueOrThrow.mockResolvedValue({ ...envelope, authOptions: ACCOUNT_REQUIRED });
     txMock.recipient.findUniqueOrThrow.mockResolvedValue(recipient);
     lockedFieldsMock.mockRejectedValue(new Error(SENTINEL));
+  });
+
+  it('a caller without the required account is refused before the envelope is locked', async () => {
+    recipientFindFirstMock.mockResolvedValue({ ...recipient, envelope: { authOptions: ACCOUNT_REQUIRED } });
+
+    await expect(signAs(null)).rejects.toMatchObject({ cause: { code: 'UNAUTHORIZED' } });
+    expect(txMock.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('an account requirement added while waiting for the lock is enforced', async () => {
