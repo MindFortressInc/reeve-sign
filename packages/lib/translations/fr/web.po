@@ -708,7 +708,7 @@ msgstr "<0>Email</0> - Le destinataire recevra le document par e-mail pour signe
 
 #: apps/remix/app/routes/_authenticated+/t.$teamUrl+/settings.webhooks.$id._index.tsx
 msgid "<0>Events:</0> All"
-msgstr "<0>Événements a0:</0> Tous"
+msgstr "<0>Événements :</0> Tous"
 
 #: packages/ui/components/document/document-visibility-select.tsx
 msgid "<0>Everyone</0> - Everyone can access and view the document"
@@ -5970,7 +5970,7 @@ msgstr "Includez le certificat de signature dans le document"
 
 #: apps/remix/app/components/general/billing-plans.tsx
 msgid "Includes:"
-msgstr "Comprend a0:"
+msgstr "Comprend :"
 
 #: apps/remix/app/components/general/document/document-page-view-information.tsx
 #: apps/remix/app/components/general/template/template-page-view-information.tsx
@@ -6060,7 +6060,7 @@ msgstr "Paramètres d’intégration invalides"
 
 #: apps/remix/app/routes/embed+/v1+/authoring+/_layout.tsx
 msgid "Invalid embedding presign token provided"
-msgstr "Jeton de pr esignature d b9int e9gration non valide fourni"
+msgstr "Jeton de présignature d’intégration non valide fourni"
 
 #: apps/remix/app/components/general/admin-license-card.tsx
 msgid "Invalid License Key"
