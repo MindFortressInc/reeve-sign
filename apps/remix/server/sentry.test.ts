@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { Hono } from 'hono';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { HonoEnv } from './router';
 import {
@@ -166,10 +166,10 @@ describe('sentryTaggingMiddleware', () => {
 
     expect(res.status).toBe(500);
 
-    // captureException's event-processor pipeline runs asynchronously;
-    // give it a tick before asserting (verified empirically -- reading
-    // `captured` immediately after `app.request()` resolves is undefined).
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // captureException's event-processor pipeline runs asynchronously, so
+    // `captured` is still undefined when `app.request()` resolves. Wait for the
+    // event itself, with a deadline below vitest's default 5s test timeout.
+    await vi.waitFor(() => expect(captured).toBeDefined(), { timeout: 4_000 });
 
     expect(captured?.exception?.values?.[0]?.value).toBe('boom for real');
     expect(captured?.tags).toMatchObject({
