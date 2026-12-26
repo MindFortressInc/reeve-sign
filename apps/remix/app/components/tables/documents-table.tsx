@@ -127,7 +127,7 @@ export const DocumentsTable = ({
     );
 
     return cols;
-  }, [team?.url, team?.teamEmail?.email, onMoveDocument, enableSelection]);
+  }, [i18n.locale, team?.url, team?.teamEmail?.email, onMoveDocument, enableSelection]);
 
   const onPaginationChange = (page: number, perPage: number) => {
     startTransition(() => {
