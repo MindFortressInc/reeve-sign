@@ -48,13 +48,11 @@ export const DocumentsTable = ({
 }: DocumentsTableProps) => {
   const { _, i18n } = useLingui();
 
-  const team = useCurrentTeam();
   const [isPending, startTransition] = useTransition();
 
   const updateSearchParams = useUpdateSearchParams();
 
-  // New columns remount every cell, closing any dialog opened from a row. Depend on the team's
-  // values, as the team object is replaced on every session refresh.
+  // Keep the cell components stable during refreshes so open row dialogs stay mounted.
   const columns = useMemo(() => {
     const cols: DataTableColumnDef<DocumentsTableRow>[] = [];
 
@@ -91,7 +89,7 @@ export const DocumentsTable = ({
       },
       {
         header: _(msg`Title`),
-        cell: ({ row }) => <DataTableTitle row={row.original} teamUrl={team?.url} teamEmail={team?.teamEmail?.email} />,
+        cell: ({ row }) => <DataTableTitle row={row.original} />,
       },
       {
         id: 'sender',
@@ -127,7 +125,7 @@ export const DocumentsTable = ({
     );
 
     return cols;
-  }, [i18n.locale, team?.url, team?.teamEmail?.email, onMoveDocument, enableSelection]);
+  }, [i18n.locale, onMoveDocument, enableSelection]);
 
   const onPaginationChange = (page: number, perPage: number) => {
     startTransition(() => {
@@ -154,9 +152,6 @@ export const DocumentsTable = ({
         currentPage={results.currentPage}
         totalPages={results.totalPages}
         onPaginationChange={onPaginationChange}
-        columnVisibility={{
-          sender: team !== undefined,
-        }}
         error={{
           enable: isLoadingError || false,
         }}
@@ -207,7 +202,7 @@ export const DocumentsTable = ({
                   />
                 )}
 
-                <DataTableTitle row={row.original} teamUrl={team?.url} teamEmail={team?.teamEmail?.email} />
+                <DataTableTitle row={row.original} />
               </div>
 
               <DocumentStatus status={row.original.status} />
@@ -247,24 +242,23 @@ export const DocumentsTable = ({
 
 type DataTableTitleProps = {
   row: DocumentsTableRow;
-  teamUrl: string;
-  teamEmail?: string;
 };
 
-const DataTableTitle = ({ row, teamUrl, teamEmail }: DataTableTitleProps) => {
+const DataTableTitle = ({ row }: DataTableTitleProps) => {
   const { user } = useSession();
+  const team = useCurrentTeam();
 
   const recipient = findRecipientByEmail({
     recipients: row.recipients,
     userEmail: user.email,
-    teamEmail,
+    teamEmail: team.teamEmail?.email,
   });
 
   const isOwner = row.user.id === user.id;
   const isRecipient = !!recipient;
-  const isCurrentTeamDocument = teamUrl && row.team?.url === teamUrl;
+  const isCurrentTeamDocument = row.team?.url === team.url;
 
-  const documentsPath = formatDocumentsPath(teamUrl);
+  const documentsPath = formatDocumentsPath(team.url);
   const formatPath = `${documentsPath}/${row.envelopeId}`;
 
   return match({

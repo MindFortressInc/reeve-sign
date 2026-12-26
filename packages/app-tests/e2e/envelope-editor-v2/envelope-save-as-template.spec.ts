@@ -404,12 +404,19 @@ test.describe('documents table', () => {
     await page.getByRole('menuitem', { name: 'Save as Template' }).click();
     await expect(page.getByRole('heading', { name: 'Save as Template' })).toBeVisible();
 
-    // Returning to the tab refreshes the session, which hands the page a new team object.
-    const sessionRefresh = page.waitForResponse((response) => response.url().includes('getOrganisationSession'));
+    // The updated team name proves the session refresh has reached the UI.
+    const refreshedTeamName = `${team.name} refreshed`;
+    await prisma.team.update({
+      where: { id: team.id },
+      data: {
+        name: refreshedTeamName,
+        teamEmail: { create: { name: refreshedTeamName, email: `sender-${user.email}` } },
+      },
+    });
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await sessionRefresh;
+    await expect(page.getByTestId('menu-switcher').getByText(refreshedTeamName, { exact: true })).toBeVisible();
 
-    // It also refetches the list. The new title proves the refreshed rows have rendered.
+    // The new title proves the list refetch has reached the UI.
     const refreshedTitle = `Refreshed ${Date.now()}`;
     await prisma.envelope.update({ where: { id: envelopeId }, data: { title: refreshedTitle } });
     await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
