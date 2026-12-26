@@ -25,6 +25,7 @@ import {
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { assertRecipientNotExpired } from '../../utils/recipients';
+import { assertRecipientAccess } from '../document/is-recipient-authorized';
 import { validateFieldAuth } from '../document/validate-field-auth';
 import { assertTextCodeAccess } from '../recipient/text-code-pass';
 
@@ -122,6 +123,7 @@ export const signFieldWithToken = async ({
 
   // DEV-21702: a text-code signer signs only from the browser that proved the code.
   assertTextCodeAccess({ documentAuthOptions: envelope.authOptions, recipient });
+  await assertRecipientAccess({ documentAuthOptions: envelope.authOptions, recipient, userId });
 
   if (recipient.signingStatus === SigningStatus.SIGNED || field.recipient.signingStatus === SigningStatus.SIGNED) {
     throw new Error(`Recipient ${recipient.id} has already signed`);
