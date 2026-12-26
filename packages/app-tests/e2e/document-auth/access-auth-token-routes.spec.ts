@@ -108,7 +108,7 @@ test('[DOCUMENT_AUTH]: the download menu uses the viewer’s own token', async (
   });
 
   await apiSignin({ page, email: viewer.email, redirectPath: `/t/${team.url}/documents` });
-  await openDropdownMenu(page, page.getByTestId('document-table-action-btn'));
+  await openDropdownMenu(page, page.getByTestId('document-table-action-btn').first());
   await page.getByRole('menuitem', { name: 'Download' }).click();
   await expect(page.getByRole('button', { name: 'Signed' })).toBeVisible();
 });
