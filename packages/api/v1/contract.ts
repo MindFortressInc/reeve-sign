@@ -1,3 +1,4 @@
+import { ZPresignedUploadFileSizeSchema } from '@documenso/lib/schemas/common';
 import {
   ZCreateTemplateV2RequestSchema,
   ZCreateTemplateV2ResponseSchema,
@@ -107,7 +108,7 @@ export const ApiContractV1 = c.router(
     createTemplate: {
       method: 'POST',
       path: '/api/v1/templates',
-      body: ZCreateTemplateV2RequestSchema,
+      body: ZCreateTemplateV2RequestSchema.extend({ fileSize: ZPresignedUploadFileSizeSchema.optional() }),
       responses: {
         200: ZCreateTemplateV2ResponseSchema,
         401: ZUnsuccessfulResponseSchema,
