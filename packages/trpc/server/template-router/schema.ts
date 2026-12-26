@@ -1,5 +1,4 @@
 import { ZEnvelopeExpirationPeriod } from '@documenso/lib/constants/envelope-expiration';
-import { ZPresignedUploadFileSizeSchema } from '@documenso/lib/schemas/common';
 import { ZDocumentSchema } from '@documenso/lib/types/document';
 import { ZDocumentAccessAuthTypesSchema, ZDocumentActionAuthTypesSchema } from '@documenso/lib/types/document-auth';
 import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
@@ -217,7 +216,6 @@ export const ZDeleteTemplateMutationSchema = z.object({
  */
 export const ZCreateTemplateV2RequestSchema = z.object({
   title: ZTemplateTitleSchema,
-  fileSize: ZPresignedUploadFileSizeSchema.optional(),
   folderId: z.string().optional(),
   externalId: z.string().nullish(),
   visibility: z.nativeEnum(DocumentVisibility).optional(),
@@ -251,8 +249,7 @@ export const ZCreateTemplateResponseSchema = z.object({
   id: z.number(),
 });
 
-// The file itself is in this request, so there is no presigned URL to bound.
-export const ZCreateTemplatePayloadSchema = ZCreateTemplateV2RequestSchema.omit({ fileSize: true });
+export const ZCreateTemplatePayloadSchema = ZCreateTemplateV2RequestSchema;
 
 export const ZCreateTemplateMutationSchema = zodFormData({
   payload: zfd.json(ZCreateTemplatePayloadSchema),

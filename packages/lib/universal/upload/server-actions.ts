@@ -105,8 +105,7 @@ const signPutObjectCommand = async (
  * upload route always does, DEV-12801). It is bound into the signature, so
  * the store rejects any other body size, and the URL then lives 10 minutes
  * instead of an hour. Without it the URL accepts any size for an hour; only
- * authenticated API callers that omit the optional `fileSize` still get that
- * (DEV-13510).
+ * the authenticated server-side API presigns still rely on that.
  */
 export const getPresignPostUrl = async (
   fileName: string,

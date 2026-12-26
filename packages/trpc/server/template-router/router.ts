@@ -347,7 +347,6 @@ export const templateRouter = router({
 
       const {
         title,
-        fileSize,
         folderId,
         externalId,
         visibility,
@@ -362,7 +361,7 @@ export const templateRouter = router({
 
       const fileName = title.endsWith('.pdf') ? title : `${title}.pdf`;
 
-      const { url, key } = await getPresignPostUrl(fileName, 'application/pdf', undefined, fileSize);
+      const { url, key } = await getPresignPostUrl(fileName, 'application/pdf');
 
       const templateDocumentData = await createDocumentData({
         data: key,

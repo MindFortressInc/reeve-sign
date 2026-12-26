@@ -12,7 +12,7 @@ import type { HonoEnv } from '../router';
 import { openApiTrpcServerHandler } from '../trpc/hono-trpc-open-api';
 
 /**
- * DEV-13510: the four public API routes that hand back a presigned upload URL
+ * DEV-13510: the three public API routes named in the ticket
  * accept an optional `fileSize`, which bounds that URL. Drives the real v1 and
  * v2 HTTP handlers and the real (offline) SigV4 presign. `createDocumentData`,
  * the first call after the presign, is made to fail so nothing past it needs
@@ -76,52 +76,53 @@ const getMintedUrlParams = async () => {
   return new URL(url).searchParams;
 };
 
+beforeEach(() => {
+  vi.clearAllMocks();
+
+  vi.stubEnv('NEXTAUTH_SECRET', 'vitest-secret');
+  vi.stubEnv('NEXT_PUBLIC_UPLOAD_TRANSPORT', 's3');
+  vi.stubEnv('NEXT_PRIVATE_UPLOAD_ENDPOINT', 'https://account.r2.cloudflarestorage.com');
+  vi.stubEnv('NEXT_PRIVATE_UPLOAD_FORCE_PATH_STYLE', 'true');
+  vi.stubEnv('NEXT_PRIVATE_UPLOAD_REGION', 'auto');
+  vi.stubEnv('NEXT_PRIVATE_UPLOAD_BUCKET', 'bucket');
+  vi.stubEnv('NEXT_PRIVATE_UPLOAD_ACCESS_KEY_ID', 'AKIDEXAMPLE');
+  vi.stubEnv('NEXT_PRIVATE_UPLOAD_SECRET_ACCESS_KEY', 'secret');
+
+  vi.mocked(getApiTokenByToken).mockResolvedValue(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    {
+      id: 1,
+      teamId: 7,
+      team: { id: 7, name: 'Test Team' },
+      user: { id: 3, name: 'Owner', email: 'owner@example.com', disabled: false },
+    } as unknown as Awaited<ReturnType<typeof getApiTokenByToken>>,
+  );
+  vi.mocked(getServerLimits).mockResolvedValue(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    { remaining: { documents: 100 } } as unknown as Awaited<ReturnType<typeof getServerLimits>>,
+  );
+  vi.mocked(createDocumentData).mockRejectedValue(new Error('stop after the presign'));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe.each([
   { name: 'v1 createDocument', path: '/api/v1/documents', body: { title: 'NDA', recipients: [] } },
   { name: 'v1 createTemplate', path: '/api/v1/templates', body: { title: 'NDA' } },
   { name: 'v2 createDocumentTemporary', path: '/api/v2/document/create/beta', body: { title: 'NDA' } },
-  { name: 'v2 createTemplateTemporary', path: '/api/v2/template/create/beta', body: { title: 'NDA' } },
 ])('$name upload URL', ({ path, body }) => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    vi.stubEnv('NEXTAUTH_SECRET', 'vitest-secret');
-    vi.stubEnv('NEXT_PUBLIC_UPLOAD_TRANSPORT', 's3');
-    vi.stubEnv('NEXT_PRIVATE_UPLOAD_ENDPOINT', 'https://account.r2.cloudflarestorage.com');
-    vi.stubEnv('NEXT_PRIVATE_UPLOAD_FORCE_PATH_STYLE', 'true');
-    vi.stubEnv('NEXT_PRIVATE_UPLOAD_REGION', 'auto');
-    vi.stubEnv('NEXT_PRIVATE_UPLOAD_BUCKET', 'bucket');
-    vi.stubEnv('NEXT_PRIVATE_UPLOAD_ACCESS_KEY_ID', 'AKIDEXAMPLE');
-    vi.stubEnv('NEXT_PRIVATE_UPLOAD_SECRET_ACCESS_KEY', 'secret');
-
-    vi.mocked(getApiTokenByToken).mockResolvedValue(
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      {
-        id: 1,
-        teamId: 7,
-        team: { id: 7, name: 'Test Team' },
-        user: { id: 3, name: 'Owner', email: 'owner@example.com', disabled: false },
-      } as unknown as Awaited<ReturnType<typeof getApiTokenByToken>>,
-    );
-    vi.mocked(getServerLimits).mockResolvedValue(
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      { remaining: { documents: 100 } } as unknown as Awaited<ReturnType<typeof getServerLimits>>,
-    );
-    vi.mocked(createDocumentData).mockRejectedValue(new Error('stop after the presign'));
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('is bound to fileSize and expires in at most 10 minutes', async () => {
     await post(path, { ...body, fileSize: MAX_BYTES });
 
     const params = await getMintedUrlParams();
+    const expiresIn = Number(params.get('X-Amz-Expires'));
 
     expect(vi.mocked(getPresignPostUrl).mock.calls[0][3]).toBe(MAX_BYTES);
     expect(params.get('X-Amz-SignedHeaders')).toBe('content-length;host');
-    expect(Number(params.get('X-Amz-Expires'))).toBeLessThanOrEqual(600);
+    expect(expiresIn).toBeGreaterThan(0);
+    expect(expiresIn).toBeLessThanOrEqual(600);
   });
 
   it('is still minted, unbounded, when fileSize is omitted', async () => {
@@ -139,4 +140,12 @@ describe.each([
     expect(res.status).toBe(400);
     expect(getPresignPostUrl).not.toHaveBeenCalled();
   });
+});
+
+it('ignores fileSize on the deprecated v2 template endpoint', async () => {
+  await post('/api/v2/template/create/beta', { title: 'NDA', fileSize: MAX_BYTES + 1 });
+
+  const params = await getMintedUrlParams();
+
+  expect(params.get('X-Amz-Expires')).toBe('3600');
 });
