@@ -751,6 +751,7 @@ describe('sign vhost log masking (DEV-23126)', () => {
     `/sign/${ENCODED_TOKEN}`,
     `//sign//${TOKEN}`,
     `/SIGN/${TOKEN}`,
+    `/sign\\${TOKEN}`,
     `/sign/${TOKEN}.data`,
     `/%2573ign/${TOKEN}`,
     `/sign%252F${TOKEN}/complete`,
