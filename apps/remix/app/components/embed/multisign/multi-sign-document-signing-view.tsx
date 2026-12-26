@@ -183,10 +183,13 @@ export const MultiSignDocumentSigningView = ({
             </div>
           ))
           .with({ isLoading: false, document: undefined }, () => (
-            <div className="flex min-h-[400px] w-full items-center justify-center">
+            <div className="flex min-h-[400px] w-full flex-col items-center justify-center gap-4">
               <p className="text-muted-foreground text-sm">
                 <Trans>Failed to load document</Trans>
               </p>
+              <Button variant="outline" onClick={onBack}>
+                <Trans>Back</Trans>
+              </Button>
             </div>
           ))
           .with({ document: P.nonNullable }, ({ document }) => (
