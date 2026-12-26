@@ -25,6 +25,8 @@ const { prismaMock, txMock, getTeamByIdMock, triggerWebhookMock } = vi.hoisted((
       documentData: { findFirst: vi.fn(), create: vi.fn() },
       documentMeta: { create: vi.fn() },
       user: { findFirstOrThrow: vi.fn() },
+      apiToken: { findFirst: vi.fn() },
+      organisation: { findFirst: vi.fn() },
       $transaction: vi.fn(async (fn: (tx: typeof txMock) => unknown) => await fn(txMock)),
     },
     getTeamByIdMock: vi.fn(),
