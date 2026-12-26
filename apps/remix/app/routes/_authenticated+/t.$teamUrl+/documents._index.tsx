@@ -15,7 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { EnvelopeType, FolderType, OrganisationType } from '@prisma/client';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 
@@ -120,6 +120,11 @@ export default function DocumentsPage() {
     return path;
   };
 
+  const onMoveDocument = useCallback((documentId: number) => {
+    setDocumentToMove(documentId);
+    setIsMovingDocument(true);
+  }, []);
+
   useEffect(() => {
     if (data?.stats) {
       setStats(data.stats);
@@ -207,10 +212,7 @@ export default function DocumentsPage() {
                 data={data}
                 isLoading={isLoading}
                 isLoadingError={isLoadingError}
-                onMoveDocument={(documentId) => {
-                  setDocumentToMove(documentId);
-                  setIsMovingDocument(true);
-                }}
+                onMoveDocument={onMoveDocument}
                 enableSelection
                 rowSelection={rowSelection}
                 onRowSelectionChange={setRowSelection}
