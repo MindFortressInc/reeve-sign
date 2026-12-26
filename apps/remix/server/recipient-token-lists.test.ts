@@ -1,4 +1,5 @@
 import { findDocuments } from '@documenso/lib/server-only/document/find-documents';
+import { isReeveAdminSystemUserEmail } from '@documenso/lib/server-only/reeve-admin/get-reeve-admin-system-user';
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { prisma } from '@documenso/prisma';
 import { findInbox } from '@documenso/trpc/server/document-router/find-inbox';
@@ -41,6 +42,10 @@ vi.mock('@documenso/prisma', () => {
 });
 
 vi.mock('@documenso/lib/server-only/team/get-team', () => ({ getTeamById: vi.fn() }));
+
+vi.mock('@documenso/lib/server-only/reeve-admin/get-reeve-admin-system-user', () => ({
+  isReeveAdminSystemUserEmail: vi.fn(),
+}));
 
 const TEAM_ID = 7;
 
@@ -105,6 +110,24 @@ describe('findDocuments', () => {
       '',
       `token:${TEAM_EMAIL}`,
     ]);
+  });
+
+  it.each([
+    ['gives every token on a document the team email sent from another team', false, ALL_TOKENS],
+    [
+      "gives no co-recipient's token when that team email is the Reeve system user's",
+      true,
+      ['', '', `token:${TEAM_EMAIL}`],
+    ],
+  ])('%s', async (_what, isSystemUser, tokens) => {
+    vi.mocked(isReeveAdminSystemUserEmail).mockResolvedValue(isSystemUser);
+
+    const envelope = {
+      ...envelopeWith(DocumentVisibility.ADMIN, TEAM_ID + 1),
+      user: { ...SENDER, email: TEAM_EMAIL },
+    };
+
+    expect(await listAs({ user: COLLEAGUE, role: TeamMemberRole.MEMBER, envelope })).toEqual(tokens);
   });
 
   it.each([

@@ -17,6 +17,7 @@ import { match } from 'ts-pattern';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
 import { canAccessTeamDocument } from '../../utils/teams';
+import { isReeveAdminSystemUserEmail } from '../reeve-admin/get-reeve-admin-system-user';
 import { getTeamById } from '../team/get-team';
 
 export type PeriodSelectorValue = '' | '7d' | '14d' | '30d';
@@ -504,15 +505,26 @@ export const findDocuments = async ({
 
   const teamEmail = team?.teamEmail?.email;
 
+  // DEV-20496: as in `getEnvelopeWhereInput`, a team email that is the system user's
+  // address must not reach the system user's envelopes in other teams.
+  const isTeamEmailReeveSystemUser =
+    teamEmail !== undefined &&
+    data.some((document) => document.user.email === teamEmail) &&
+    (await isReeveAdminSystemUserEmail(teamEmail));
+
   const maskedData = data.map((document) => {
     const maskedDocument = maskRecipientTokensForDocument({ document, user });
 
-    // They own it, or their role in this team meets its visibility.
+    const isSentFromTeamEmail =
+      document.user.email === teamEmail && (document.teamId === team?.id || !isTeamEmailReeveSystemUser);
+
+    // They own it, their role in this team meets its visibility, or the team email sent it.
     const canSeeDocument =
       document.userId === user.id ||
       (team !== null &&
         document.teamId === team.id &&
-        canAccessTeamDocument(team.currentTeamRole, document.visibility));
+        canAccessTeamDocument(team.currentTeamRole, document.visibility)) ||
+      isSentFromTeamEmail;
 
     if (canSeeDocument) {
       return maskedDocument;
