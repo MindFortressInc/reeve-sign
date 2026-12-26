@@ -4,14 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // DEV-12082: finalizing a FILE_UPLOAD copies the object to its permanent key inside
 // the route's transaction, and S3 doesn't roll back with Postgres. The database and
-// S3 are stubbed; `$transaction` rejects with whatever its callback throws, as
-// Prisma's does.
+// S3 are stubbed; like Prisma's, `$transaction` rejects when its callback throws or
+// when the commit after it fails.
 
-const { fieldFindFirstMock, recipientFindFirstMock, finalizeMock, deleteS3FileMock, txMock } = vi.hoisted(() => ({
-  fieldFindFirstMock: vi.fn(),
-  recipientFindFirstMock: vi.fn(),
+const { findFieldMock, findRecipientMock, finalizeMock, deleteS3FileMock, commitMock, txMock } = vi.hoisted(() => ({
+  findFieldMock: vi.fn(),
+  findRecipientMock: vi.fn(),
   finalizeMock: vi.fn(),
   deleteS3FileMock: vi.fn(),
+  commitMock: vi.fn(),
   txMock: {
     $queryRaw: vi.fn(),
     envelope: { findUniqueOrThrow: vi.fn() },
@@ -23,9 +24,15 @@ const { fieldFindFirstMock, recipientFindFirstMock, finalizeMock, deleteS3FileMo
 
 vi.mock('@documenso/prisma', () => ({
   prisma: {
-    recipient: { findFirst: recipientFindFirstMock },
-    field: { findFirst: fieldFindFirstMock },
-    $transaction: async (callback: (tx: typeof txMock) => Promise<unknown>) => await callback(txMock),
+    recipient: { findFirst: findRecipientMock },
+    field: { findFirst: findFieldMock },
+    $transaction: async (callback: (tx: typeof txMock) => Promise<unknown>) => {
+      const result = await callback(txMock);
+
+      await commitMock();
+
+      return result;
+    },
   },
 }));
 
@@ -109,8 +116,8 @@ describe('envelope.field.sign finalized upload cleanup', () => {
   beforeEach(() => {
     vi.resetAllMocks();
 
-    recipientFindFirstMock.mockResolvedValue({ ...recipient, envelope });
-    fieldFindFirstMock.mockResolvedValue({ ...field, envelope, recipient });
+    findRecipientMock.mockResolvedValue({ ...recipient, envelope });
+    findFieldMock.mockResolvedValue({ ...field, envelope, recipient });
     txMock.envelope.findUniqueOrThrow.mockResolvedValue(envelope);
     txMock.recipient.findUniqueOrThrow.mockResolvedValue(recipient);
     txMock.recipient.findMany.mockResolvedValue([]);
@@ -133,6 +140,13 @@ describe('envelope.field.sign finalized upload cleanup', () => {
 
     await expect(signUpload()).rejects.toThrow(WRITE_ERROR);
     expect(deleteS3FileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the finalized object when the commit fails, since it may have been applied', async () => {
+    commitMock.mockRejectedValue(new Error('connection lost during commit'));
+
+    await expect(signUpload()).rejects.toThrow('connection lost during commit');
+    expect(deleteS3FileMock).not.toHaveBeenCalled();
   });
 
   it('keeps the finalized object when the field is signed', async () => {

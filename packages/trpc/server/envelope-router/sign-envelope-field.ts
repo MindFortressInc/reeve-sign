@@ -136,7 +136,7 @@ export const signEnvelopeFieldRoute = procedure
     const assistant = recipient.role === RecipientRole.ASSISTANT ? recipient : undefined;
 
     // Final key written by `finalizeFieldFileUpload`. S3 writes don't roll back
-    // with the transaction, so a failure after finalization deletes it.
+    // with the transaction, so a failure between finalization and COMMIT deletes it.
     let finalizedFileUploadKey: string | undefined;
 
     const deleteFinalizedFileUpload = async (err: unknown): Promise<never> => {
@@ -525,6 +525,10 @@ export const signEnvelopeFieldRoute = procedure
             },
           }),
         });
+
+        // Only COMMIT is left, and a failed COMMIT may still have been applied:
+        // the Field row could reference this object, so stop deleting it.
+        finalizedFileUploadKey = undefined;
 
         return {
           signedField: updatedField,
