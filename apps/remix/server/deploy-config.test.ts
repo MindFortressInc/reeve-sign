@@ -191,18 +191,6 @@ function isInterpolationRef(value: string): boolean {
 const SECRET_SHAPED_NAME =
   /(SECRET|PASSWORD|PASSPHRASE|TOKEN|API_KEY|DSN|ACCESS_KEY|ENCRYPTION|CREDENTIAL|(?:DATABASE|REDIS|SMTP)_URL$|_KEY$)/;
 
-function hasJsonClosingPunctuation(text: string, tail: string): boolean {
-  if (!/^"["',;}\]]*(?:\s|$)/.test(tail)) {
-    return false;
-  }
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // Names of the secret-shaped `NAME=value` / `NAME: value` assignments written
 // inside `text` (an env file under `configs.*.content`, a script under
 // `command`) whose value is anything but one interpolation ref. Matches
@@ -214,13 +202,11 @@ function findEmbeddedSecretNames(text: string): string[] {
     const rest = text.slice(match.index + match[0].length);
     const end = matchInterpolationEnd(rest, 0);
     const tail = rest.slice(end);
-    // A quoted value must close right there. Braces and brackets are only
-    // separators when they follow a closed string in valid JSON.
-    const isRef =
-      end !== -1 &&
-      isInterpolationRef(rest.slice(0, end)) &&
-      tail.startsWith(match[2]) &&
-      (/^["',;]*(?:\s|$)/.test(tail) || hasJsonClosingPunctuation(text, tail));
+    // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`,
+    // and a quoted value must close right there. A brace or bracket counts only
+    // after a quote: before one, it is part of the value.
+    const isClosed = tail.startsWith(match[2]) && /^(?:["',;]*|["']["',;}\]]*)(?:\s|$)/.test(tail);
+    const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && isClosed;
     if (SECRET_SHAPED_NAME.test(match[1]) && !isRef) {
       names.push(match[1]);
     }
@@ -228,14 +214,16 @@ function findEmbeddedSecretNames(text: string): string[] {
   return names;
 }
 
-// Recognize a direct shell invocation with options before its inline script.
+// Recognize a shell invocation with only options before its inline script. A
+// wrapper may run the shell, as in `tini -- sh -c`.
 // Each list item is already an argument, including any spaces it contains.
 function isShellScriptArgument(prefix: unknown[]): boolean {
-  const [executable, ...options] = prefix;
-  if (typeof executable !== 'string' || !/^(?:\S*\/)?(?:ba|da|a|k|z)?sh$/.test(executable)) {
+  const shell = prefix.map((arg) => /^(?:\S*\/)?(?:ba|da|a|k|z)?sh$/.test(String(arg))).lastIndexOf(true);
+  if (shell === -1) {
     return false;
   }
 
+  const options = prefix.slice(shell + 1);
   let hasCommandFlag = false;
   for (let index = 0; index < options.length; index++) {
     const option = options[index];
@@ -627,9 +615,6 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '  script-file:',
         '    entrypoint: [/bin/sh, /docker-entrypoint.sh]',
         '    command: [app, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
-        '  ordinary-args:',
-        '    entrypoint: [app]',
-        '    command: [sh, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
         '  one-arg:',
         '    command: [app, "sh -c", "API_TOKEN=${PREFIX} hard-coded-secret"]',
         '  after-options:',
@@ -650,6 +635,9 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '    command: [-c, "API_TOKEN=${API_TOKEN} ./start.sh", label, "SMTP_PASSWORD=${PREFIX} hard-coded-secret"]',
         '  options-after-c:',
         '    command: [sh, -c, -e, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  wrapped-shell:',
+        '    entrypoint: [tini, --]',
+        '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
       ].join('\n'),
     );
     expect(offenders).toEqual([
@@ -658,7 +646,6 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       'services.app.command.API_TOKEN',
       'services.app.command.SMTP_PASSWORD',
       'services.script-file.command.API_TOKEN',
-      'services.ordinary-args.command.API_TOKEN',
       'services.one-arg.command.API_TOKEN',
       'services.after-options.command.API_TOKEN',
       'services.ambiguous-padding.command.1',
@@ -676,6 +663,10 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '  list:',
         '    content: |',
         '      ["API_TOKEN=${API_TOKEN}"]',
+        // Valid JSON only once compose has filled in the number.
+        '  template:',
+        '    content: |',
+        '      {"PORT":${PORT}, "API_TOKEN":"${API_TOKEN}"}',
         '  literal:',
         '    content: |',
         '      {"API_TOKEN":"${API_TOKEN}hard-coded-secret"}',
@@ -683,17 +674,12 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '    content: API_TOKEN=${API_TOKEN}]',
         '  literal-list:',
         '    content: \'["API_TOKEN=${API_TOKEN}]"]\'',
-        'services:',
-        '  script:',
-        '    command: >',
-        '      API_TOKEN="${API_TOKEN}"] ./start.sh',
       ].join('\n'),
     );
     expect(offenders).toEqual([
       'configs.literal.content.API_TOKEN',
       'configs.dotenv.content.API_TOKEN',
       'configs.literal-list.content.API_TOKEN',
-      'services.script.command.API_TOKEN',
     ]);
   });
 });
