@@ -390,6 +390,36 @@ test.describe('documents table', () => {
     expect(createdTemplate!.recipients.length).toBe(1);
     expect(createdTemplate!.recipients[0].fields.length).toBe(1);
   });
+
+  test('save as template dialog stays open when the documents list refreshes', async ({ page }) => {
+    const { user, team, envelopeId } = await createDocumentWithRecipientAndField();
+
+    await apiSignin({
+      page,
+      email: user.email,
+      redirectPath: `/t/${team.url}/documents`,
+    });
+
+    await page.getByTestId('document-table-action-btn').first().click();
+    await page.getByRole('menuitem', { name: 'Save as Template' }).click();
+    await expect(page.getByRole('heading', { name: 'Save as Template' })).toBeVisible();
+
+    // Returning to the tab refreshes the session, which hands the page a new team object.
+    const sessionRefresh = page.waitForResponse((response) => response.url().includes('getOrganisationSession'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await sessionRefresh;
+
+    // It also refetches the list. The new title proves the refreshed rows have rendered.
+    const refreshedTitle = `Refreshed ${Date.now()}`;
+    await prisma.envelope.update({ where: { id: envelopeId }, data: { title: refreshedTitle } });
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.getByText(refreshedTitle).first()).toBeVisible();
+
+    // The dialog should still be open and usable.
+    await expect(page.getByRole('heading', { name: 'Save as Template' })).toBeVisible();
+    await page.getByRole('button', { name: 'Save as Template' }).click();
+    await expectToastTextToBeVisible(page, 'Template Created');
+  });
 });
 
 test.describe('document index page', () => {

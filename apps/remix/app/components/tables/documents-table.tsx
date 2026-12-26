@@ -53,6 +53,8 @@ export const DocumentsTable = ({
 
   const updateSearchParams = useUpdateSearchParams();
 
+  // New columns remount every cell, closing any dialog opened from a row. Depend on the team's
+  // values, as the team object is replaced on every session refresh.
   const columns = useMemo(() => {
     const cols: DataTableColumnDef<DocumentsTableRow>[] = [];
 
@@ -125,7 +127,7 @@ export const DocumentsTable = ({
     );
 
     return cols;
-  }, [team, onMoveDocument, enableSelection]);
+  }, [team?.url, team?.teamEmail?.email, onMoveDocument, enableSelection]);
 
   const onPaginationChange = (page: number, perPage: number) => {
     startTransition(() => {
