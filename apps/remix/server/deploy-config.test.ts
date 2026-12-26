@@ -116,14 +116,14 @@ function hasSupportedInterpolationSyntax(ref: string): boolean {
 // whose name doesn't match Compose's grammar (e.g. digit-leading `${9VAR}`),
 // or whose trailing syntax Compose doesn't support (e.g. `${VAR/foo}`), is
 // left untouched, matching real Compose's literal-string fallback.
-function resolveInterpolationRefs(text: string): string {
+function resolveInterpolationRefs(text: string, placeholderFor = (name: string) => `placeholder-${name}`): string {
   let result = '';
   let i = 0;
   while (i < text.length) {
     const end = matchInterpolationEnd(text, i);
     const nameMatch = end === -1 ? null : text.slice(i + 2, end - 1).match(VAR_NAME);
     if (nameMatch && hasSupportedInterpolationSyntax(text.slice(i, end))) {
-      result += `placeholder-${nameMatch[0]}`;
+      result += placeholderFor(nameMatch[0]);
       i = end;
     } else {
       result += text[i];
@@ -191,6 +191,19 @@ function isInterpolationRef(value: string): boolean {
 const SECRET_SHAPED_NAME =
   /(SECRET|PASSWORD|PASSPHRASE|TOKEN|API_KEY|DSN|ACCESS_KEY|ENCRYPTION|CREDENTIAL|(?:DATABASE|REDIS|SMTP)_URL$|_KEY$)/;
 
+function hasJsonClosingPunctuation(text: string, tail: string): boolean {
+  if (!/^"[}\]]+[},\]]*(?:\s|$)/.test(tail)) {
+    return false;
+  }
+  try {
+    // Zero is valid both inside a JSON string and as a standalone value.
+    JSON.parse(resolveInterpolationRefs(text, () => '0'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Names of the secret-shaped `NAME=value` / `NAME: value` assignments written
 // inside `text` (an env file under `configs.*.content`, a script under
 // `command`) whose value is anything but one interpolation ref. Matches
@@ -203,9 +216,10 @@ function findEmbeddedSecretNames(text: string): string[] {
     const end = matchInterpolationEnd(rest, 0);
     const tail = rest.slice(end);
     // Only closing punctuation may follow the ref, as in `"NAME": "${NAME}",`,
-    // and a quoted value must close right there. A brace or bracket counts only
-    // after a quote: before one, it is part of the value.
-    const isClosed = tail.startsWith(match[2]) && /^(?:["',;]*|["']["',;}\]]*)(?:\s|$)/.test(tail);
+    // and a quoted value must close right there. Braces and brackets are
+    // separators after a closed JSON string.
+    const isClosed =
+      tail.startsWith(match[2]) && (/^["',;]*(?:\s|$)/.test(tail) || hasJsonClosingPunctuation(text, tail));
     const isRef = end !== -1 && isInterpolationRef(rest.slice(0, end)) && isClosed;
     if (SECRET_SHAPED_NAME.test(match[1]) && !isRef) {
       names.push(match[1]);
@@ -214,16 +228,34 @@ function findEmbeddedSecretNames(text: string): string[] {
   return names;
 }
 
-// Recognize a shell invocation with only options before its inline script. A
-// wrapper may run the shell, as in `tini -- sh -c`.
+// Recognize a shell invocation with only options before its inline script.
 // Each list item is already an argument, including any spaces it contains.
 function isShellScriptArgument(prefix: unknown[]): boolean {
-  const shell = prefix.map((arg) => /^(?:\S*\/)?(?:ba|da|a|k|z)?sh$/.test(String(arg))).lastIndexOf(true);
-  if (shell === -1) {
+  const [first] = prefix;
+  const wrapper = typeof first === 'string' ? first.match(/^(?:\S*\/)?(tini|dumb-init|env)$/)?.[1] : undefined;
+  let shellIndex = 0;
+  if (wrapper) {
+    const flags = wrapper === 'env' ? /^(?:-i|--ignore-environment)$/ : wrapper === 'tini' ? /^-[gsvw]+$/ : /^-[cv]+$/;
+    const afterFlags = prefix.slice(1).findIndex((arg) => typeof arg !== 'string' || !flags.test(arg));
+    shellIndex = afterFlags === -1 ? prefix.length : afterFlags + 1;
+    if (prefix[shellIndex] === '--') {
+      shellIndex += 1;
+    }
+    if (wrapper === 'env') {
+      for (const arg of prefix.slice(shellIndex)) {
+        if (typeof arg !== 'string' || !arg.includes('=')) {
+          break;
+        }
+        shellIndex += 1;
+      }
+    }
+  }
+  const executable = prefix[shellIndex];
+  if (typeof executable !== 'string' || !/^(?:\S*\/)?(?:ba|da|a|k|z)?sh$/.test(executable)) {
     return false;
   }
 
-  const options = prefix.slice(shell + 1);
+  const options = prefix.slice(shellIndex + 1);
   let hasCommandFlag = false;
   for (let index = 0; index < options.length; index++) {
     const option = options[index];
@@ -245,6 +277,20 @@ function isShellScriptArgument(prefix: unknown[]): boolean {
   return hasCommandFlag;
 }
 
+function readEntrypointArgs(entrypoint: unknown): unknown[] {
+  if (typeof entrypoint !== 'string') {
+    return Array.isArray(entrypoint) ? entrypoint : [];
+  }
+  const words = entrypoint.match(/(?:[^\s"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+/g) ?? [];
+  return words.map((word) =>
+    word.replace(
+      /"((?:[^"\\]|\\.)*)"|'([^']*)'|\\(.)/g,
+      (_, doubleQuoted, singleQuoted, escaped) =>
+        doubleQuoted?.replace(/\\(["\\$`])/g, '$1') ?? singleQuoted ?? escaped,
+    ),
+  );
+}
+
 // DEV-10401: parses the RAW compose text, not `resolvedCompose` -- placeholder
 // resolution erases the `:?` messages and `:-` defaults this check must see --
 // so quoted, next-line and block (`|`/`>`) values are read as compose reads
@@ -259,11 +305,7 @@ function findSecretLiteralOffenders(composeText: string): string[] {
     }
     const isEnvList = Array.isArray(node) && /(?:^|\.)(?:environment|args)\.$/.test(path);
     const isCommandList = Array.isArray(node) && /(?:^|\.)(?:command|entrypoint)\.$/.test(path);
-    const entrypointArgs = Array.isArray(entrypoint)
-      ? entrypoint
-      : typeof entrypoint === 'string'
-        ? (entrypoint.match(/\S+/g) ?? [])
-        : [];
+    const entrypointArgs = readEntrypointArgs(entrypoint);
     for (const [key, child] of Object.entries(node)) {
       // A command list's `NAME=value` item is one argument, spaces included,
       // unless it is a shell's script. Compose runs `entrypoint` + `command` as
@@ -271,7 +313,7 @@ function findSecretLiteralOffenders(composeText: string): string[] {
       const isAssignmentArg =
         isCommandList &&
         typeof child === 'string' &&
-        /^[A-Z][A-Z0-9_]*=/.test(child) &&
+        /^[A-Z_][A-Z0-9_]*=/.test(child) &&
         !isShellScriptArgument([...entrypointArgs, ...node.slice(0, Number(key))]);
       // An env list's `NAME=value` item splits at its first `=`; a bare `NAME`
       // item (like a null mapping value) passes the host env through: no literal.
@@ -612,9 +654,15 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '      - "NEXT_PRIVATE_SIGNING_PASSPHRASE=${PREFIX} hunter2"',
         '      - "API_TOKEN= ${API_TOKEN}"',
         '      - "SMTP_PASSWORD=${SMTP_PASSWORD} "',
+        '      - "_API_TOKEN=${PREFIX} hard-coded-secret"',
         '  script-file:',
         '    entrypoint: [/bin/sh, /docker-entrypoint.sh]',
         '    command: [app, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        '  ordinary-args:',
+        '    entrypoint: [app]',
+        '    command: [sh, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
+        '  script-args:',
+        '    command: [sh, -c, ./start.sh, sh, -c, "API_TOKEN=${PREFIX} hard-coded-secret"]',
         '  one-arg:',
         '    command: [app, "sh -c", "API_TOKEN=${PREFIX} hard-coded-secret"]',
         '  after-options:',
@@ -633,11 +681,21 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '  scalar-entrypoint:',
         '    entrypoint: /bin/bash --noprofile -e',
         '    command: [-c, "API_TOKEN=${API_TOKEN} ./start.sh", label, "SMTP_PASSWORD=${PREFIX} hard-coded-secret"]',
+        '  quoted-entrypoint:',
+        `    entrypoint: '"/bin/sh" -c'`,
+        '    command: ["API_TOKEN=${API_TOKEN} ./start.sh"]',
         '  options-after-c:',
         '    command: [sh, -c, -e, "API_TOKEN=${API_TOKEN} ./start.sh"]',
         '  wrapped-shell:',
         '    entrypoint: [tini, --]',
         '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  wrapped-shell-with-option:',
+        '    entrypoint: [tini, -g, --]',
+        '    command: [sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  dumb-init-shell:',
+        '    command: [dumb-init, -c, --, sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
+        '  env-shell:',
+        '    command: [env, -i, PORT=3000, sh, -c, "API_TOKEN=${API_TOKEN} ./start.sh"]',
       ].join('\n'),
     );
     expect(offenders).toEqual([
@@ -645,7 +703,10 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
       'services.app.command.NEXT_PRIVATE_SIGNING_PASSPHRASE',
       'services.app.command.API_TOKEN',
       'services.app.command.SMTP_PASSWORD',
+      'services.app.command._API_TOKEN',
       'services.script-file.command.API_TOKEN',
+      'services.ordinary-args.command.API_TOKEN',
+      'services.script-args.command.API_TOKEN',
       'services.one-arg.command.API_TOKEN',
       'services.after-options.command.API_TOKEN',
       'services.ambiguous-padding.command.1',
@@ -674,12 +735,17 @@ describe('deploy/compose.yml (repatriated from the box, DEV-5838)', () => {
         '    content: API_TOKEN=${API_TOKEN}]',
         '  literal-list:',
         '    content: \'["API_TOKEN=${API_TOKEN}]"]\'',
+        'services:',
+        '  script:',
+        '    command: >',
+        '      API_TOKEN="${API_TOKEN}"] ./start.sh',
       ].join('\n'),
     );
     expect(offenders).toEqual([
       'configs.literal.content.API_TOKEN',
       'configs.dotenv.content.API_TOKEN',
       'configs.literal-list.content.API_TOKEN',
+      'services.script.command.API_TOKEN',
     ]);
   });
 });
