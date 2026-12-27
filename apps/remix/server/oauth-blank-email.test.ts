@@ -6,6 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * organisation one) read the provider's claims through `validateOauth`.
  */
 
+// Same mock as server/trpc/openapi-route-shadowing.test.ts: the auth import graph
+// eagerly loads compiled lingui catalogs, which CI's test job does not build.
+vi.mock('@documenso/lib/client-only/providers/i18n-server', () => ({
+  loadCatalog: vi.fn(async (lang: string) => ({ [lang]: {} })),
+  allI18nInstances: Promise.resolve({}),
+  getI18nInstance: vi.fn(async () => ({ _: (message: unknown) => message })),
+}));
+
 vi.mock('@documenso/prisma', () => ({
   prisma: { account: { findFirst: vi.fn(async () => ({ user: { id: 1 } })) } },
 }));
