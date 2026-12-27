@@ -4,6 +4,7 @@ import { isReeveAdminSystemUserEmail } from '@documenso/lib/server-only/reeve-ad
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { maskRecipientTokensForDocument } from '@documenso/lib/utils/mask-recipient-tokens-for-document';
 import { prisma } from '@documenso/prisma';
+import type { EnvelopeWithRecipients } from '@documenso/prisma/types/document-with-recipient';
 import { findInbox } from '@documenso/trpc/server/document-router/find-inbox';
 import { DocumentVisibility, TeamMemberRole } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -211,7 +212,7 @@ describe.each(['', ' '])('an account with the same blank email as the signer ("%
   });
 
   it("does not get the signer's token in a masked document", () => {
-    const { Recipient } = maskRecipientTokensForDocument({ document: envelope as never, user });
+    const { Recipient } = maskRecipientTokensForDocument<EnvelopeWithRecipients>({ document: envelope as never, user });
 
     expect(Recipient).toMatchObject([{ token: '' }]);
   });
