@@ -18,6 +18,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { type EnvelopeIdOptions, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
+import { isSameEmail } from '../../utils/same-email';
 import { getEmailContext } from '../email/get-email-context';
 import { isEnvelopeVisibleToUser } from '../envelope/is-envelope-visible-to-user';
 import { isReeveAdminSystemUserId } from '../reeve-admin/get-reeve-admin-system-user';
@@ -77,7 +78,7 @@ export const deleteDocument = async ({ id, userId, teamId, requestMetadata }: De
   }).catch(() => false);
 
   const isUserOwner = envelope.userId === userId;
-  const userRecipient = envelope.recipients.find((recipient) => recipient.email === user.email);
+  const userRecipient = envelope.recipients.find((recipient) => isSameEmail(recipient.email, user.email));
 
   if (!isUserOwner && !canTeamMemberSeeEnvelope && !userRecipient) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {

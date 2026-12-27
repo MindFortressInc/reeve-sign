@@ -18,6 +18,7 @@ import { APP_I18N_OPTIONS } from '../../constants/i18n';
 import { RECIPIENT_ROLE_SIGNING_REASONS, RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
 import { svgToPng } from '../../utils/images/svg-to-png';
+import { isSameEmail } from '../../utils/same-email';
 import type { SenderVerificationValue } from '../../utils/sender-verification';
 import { formatSenderVerificationValue } from '../../utils/sender-verification';
 import { ensureFontLibrary } from './helpers';
@@ -485,7 +486,7 @@ const renderColumnThree = (options: RenderColumnOptions) => {
     });
   }
 
-  const isOwner = recipient.email.toLowerCase() === envelopeOwner.email.toLowerCase();
+  const isOwner = isSameEmail(recipient.email.toLowerCase(), envelopeOwner.email.toLowerCase());
 
   itemsToRender.push({
     label: i18n._(msg`Reason`),

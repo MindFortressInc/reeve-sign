@@ -9,6 +9,7 @@ import { DocumentAuth } from '../../types/document-auth';
 import type { TAuthenticationResponseJSONSchema } from '../../types/webauthn';
 import { getAuthenticatorOptions } from '../../utils/authenticator';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { isBlankEmail } from '../../utils/same-email';
 import { validateTwoFactorTokenFromEmail } from '../2fa/email/validate-2fa-token-from-email';
 import { verifyTwoFactorAuthenticationToken } from '../2fa/verify-2fa-token';
 import { verifyPassword } from '../2fa/verify-password';
@@ -107,7 +108,7 @@ export const isRecipientAuthorized = async ({
   // recipient.email; bind these the same way before checking the secret.
   const isUserBoundToRecipient = async () => {
     // A recipient with no email has no account, even if some user's email is blank too.
-    if (!userId || !recipient.email.trim()) {
+    if (!userId || isBlankEmail(recipient.email)) {
       return false;
     }
 

@@ -3,6 +3,7 @@ import { getDocumentWithDetailsById } from '@documenso/lib/server-only/document/
 import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { logDocumentAccess } from '@documenso/lib/utils/logger';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { canAccessTeamDocument, formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { Plural, Trans } from '@lingui/react/macro';
 import { ChevronLeft, Users2 } from 'lucide-react';
@@ -45,7 +46,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const documentVisibility = document.visibility;
   const currentTeamMemberRole = team.currentTeamRole;
-  const isRecipient = document.recipients.find((recipient) => recipient.email === user.email);
+  const isRecipient = document.recipients.find((recipient) => isSameEmail(recipient.email, user.email));
 
   let canAccessDocument = true;
 

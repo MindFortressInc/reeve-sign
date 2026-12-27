@@ -4,6 +4,7 @@ import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organis
 import { canViewCompletedLink } from '@documenso/lib/server-only/recipient/completed-link-access';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { ZSignDocumentEmbedDataSchema } from '@documenso/lib/types/embed-document-sign-schema';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { Trans } from '@lingui/react/macro';
 import { SigningStatus } from '@prisma/client';
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -252,14 +253,14 @@ export default function MultisignPage() {
   if (selectedDocument && selectedRecipient) {
     // Determine the full name to use - prioritize embed data, then user name, then recipient name
     const fullNameToUse =
-      embedFullName || (user?.email === selectedRecipient.email ? user?.name : selectedRecipient.name) || '';
+      embedFullName || (isSameEmail(user?.email, selectedRecipient.email) ? user?.name : selectedRecipient.name) || '';
 
     return (
       <div className="p-4">
         <DocumentSigningProvider
           email={selectedRecipient.email}
           fullName={fullNameToUse}
-          signature={user?.email === selectedRecipient.email ? user?.signature : undefined}
+          signature={isSameEmail(user?.email, selectedRecipient.email) ? user?.signature : undefined}
           typedSignatureEnabled={selectedDocument.documentMeta?.typedSignatureEnabled}
           uploadSignatureEnabled={selectedDocument.documentMeta?.uploadSignatureEnabled}
           drawSignatureEnabled={selectedDocument.documentMeta?.drawSignatureEnabled}

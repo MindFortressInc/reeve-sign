@@ -23,6 +23,7 @@
 import { readFileSync } from 'node:fs';
 import { prisma } from '@documenso/prisma';
 import { seedTeam } from '@documenso/prisma/seed/teams';
+import { seedUser } from '@documenso/prisma/seed/users';
 import {
   DocumentDataType,
   DocumentStatus,
@@ -39,6 +40,7 @@ import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { createEnvelope } from '../envelope/create-envelope';
 import { signFieldWithToken } from '../field/sign-field-with-token';
 import { completeDocumentWithToken } from './complete-document-with-token';
+import { findDocuments } from './find-documents';
 import { sendDocument } from './send-document';
 
 const RUN_INTEGRATION = process.env.RUN_DB_INTEGRATION_TESTS === 'true';
@@ -152,6 +154,21 @@ describe.skipIf(!RUN_INTEGRATION)('signer with no email — real Postgres integr
     expect(vi.mocked(jobs.triggerJob).mock.calls.some(([job]) => job.name === 'send.signing.requested.email')).toBe(
       false,
     );
+  });
+
+  it('lists the document for no other account, even one with a blank email', async () => {
+    await createAndSend({ email: '', name: 'Jeremy Kaufman' });
+
+    const { user } = await seedUser();
+
+    await prisma.user.update({ where: { id: user.id }, data: { email: '' } });
+
+    try {
+      expect(await findDocuments({ userId: user.id })).toMatchObject({ data: [], count: 0 });
+    } finally {
+      // Emails are unique, so a blank one left behind would fail the next run.
+      await prisma.user.update({ where: { id: user.id }, data: { email: user.email } });
+    }
   });
 
   it('completes with no email and no override, and triggers the seal', async () => {

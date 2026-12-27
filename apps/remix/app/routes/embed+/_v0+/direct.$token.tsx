@@ -9,6 +9,7 @@ import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-co
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
 import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
 import { extractDocumentAuthMethods, isDirectLinkAccountRequired } from '@documenso/lib/utils/document-auth';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import { data } from 'react-router';
 import { match } from 'ts-pattern';
@@ -191,7 +192,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
 
   const isAccessAuthValid = derivedRecipientAccessAuth.every((accesssAuth) =>
     match(accesssAuth)
-      .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
+      .with(DocumentAccessAuth.ACCOUNT, () => isSameEmail(user?.email, recipient.email))
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct links
       .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
       .exhaustive(),
