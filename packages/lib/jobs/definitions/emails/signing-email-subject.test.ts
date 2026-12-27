@@ -263,14 +263,17 @@ describe('translated signing emails read correctly for every role (DEV-17358)', 
     nl: (verb: string) => ({
       subject: `Sulu heeft je uitgenodigd: wil je het document "NDA" ${verb}?`,
       heading: `Matt Rhodes heeft je namens "Sulu" uitgenodigd: wil je dit document ${verb}? "NDA"`,
+      preview: `uitgenodigd: wil je NDA ${verb}?`,
     }),
     it: (verb: string) => ({
       subject: `Sulu ti ha invitato – ${verb} il documento "NDA"`,
       heading: `Matt Rhodes per conto di "Sulu" ti ha invitato – ${verb} il documento "NDA"`,
+      preview: `ti ha invitato – ${verb} NDA`,
     }),
     ko: (verb: string) => ({
       subject: `Sulu에서 "NDA" 문서 ${verb}을(를) 요청했습니다`,
       heading: `Matt Rhodes이(가) "Sulu"을(를) 대신하여 문서 "NDA"에 대해 귀하께 ${verb}하도록 초대했습니다`,
+      preview: `대신하여 NDA 문서에 대해 귀하께 ${verb}하도록 초대했습니다.`,
     }),
   };
 
@@ -300,10 +303,11 @@ describe('translated signing emails read correctly for every role (DEV-17358)', 
   ] as const)('%s organisation invite to a %s', async (lang, role, verb) => {
     mockEmailContext(OrganisationType.ORGANISATION, lang);
 
-    const { subject, heading } = organisationInvite[lang](verb);
+    const { subject, heading, preview } = organisationInvite[lang](verb);
 
     expect(await sendInvite(buildEnvelope(), { ...RECIPIENT, role })).toBe(subject);
     expect(sentText()).toContain(heading);
+    expect(sentHtml()).toContain(preview);
   });
 
   it('nl organisation invite to an ASSISTANT asks for help with the document', async () => {
@@ -319,6 +323,7 @@ describe('translated signing emails read correctly for every role (DEV-17358)', 
   it.each([
     ['nl', 'Sulu heeft je uitgenodigd: wil je dit document goedkeuren? "NDA"', 'uitgenodigd: wil je NDA goedkeuren?'],
     ['it', 'Sulu ti ha invitato – approva il documento "NDA"', 'Sulu ti ha invitato – approva NDA'],
+    ['ko', 'Sulu이(가) 문서 "NDA"에 대해 귀하께 승인하도록 초대했습니다', 'Sulu이(가) 귀하께 NDA 문서의 승인을(를) 요청했습니다.'],
   ])('%s organisation invite without sender details', async (lang, heading, preview) => {
     mockEmailContext(OrganisationType.ORGANISATION, lang, false);
 
@@ -344,6 +349,26 @@ describe('translated signing emails read correctly for every role (DEV-17358)', 
     expect(sentText()).toContain('Matt Rhodes ti ha invitato – approva il documento "NDA" ');
     expect(sentText()).toContain('Matt Rhodes ti ha invitato – approva il documento "NDA".');
     expect(sentHtml()).toContain('Matt Rhodes ti ha invitato – approva NDA');
+  });
+
+  it('ko personal invite uses the role action in the preview and default message', async () => {
+    mockEmailContext(OrganisationType.PERSONAL, 'ko');
+
+    await sendInvite(buildEnvelope(), APPROVER);
+
+    expect(sentText()).toContain('"NDA" 문서에 대해 귀하께 승인하도록 초대했습니다.');
+    expect(sentHtml()).toContain('Matt Rhodes이(가) 귀하께 NDA 문서의 승인을(를) 요청했습니다.');
+  });
+
+  it.each([
+    [DocumentSource.TEMPLATE_DIRECT_LINK, APPROVER, '생성된 문서에 대한 승인이(가) 필요합니다.'],
+    [DocumentSource.DOCUMENT, SELF_APPROVER, '귀하가 시작한 문서 "NDA"에 대한 승인이(가) 필요합니다.'],
+  ] as const)('ko personal invite uses the role action in the %s message', async (source, recipient, message) => {
+    mockEmailContext(OrganisationType.PERSONAL, 'ko');
+
+    await sendInvite(buildEnvelope({ source, recipient }), recipient);
+
+    expect(sentText()).toContain(message);
   });
 
   it('nl direct-template invite', async () => {
