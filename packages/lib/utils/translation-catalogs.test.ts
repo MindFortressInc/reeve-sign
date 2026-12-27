@@ -29,8 +29,10 @@ describe.each(locales)('%s translation catalog', (locale) => {
       ([, msgid, msgstr]) => ({ msgid: joinPoString(msgid), msgstr: joinPoString(msgstr) }),
     );
 
+    // A newline has an odd-length run of backslashes before the final n.
+    const trailingNewline = /(?:^|[^\\])(?:\\\\)*\\n$/;
     const mismatchedEntries = entries.filter(
-      ({ msgid, msgstr }) => msgid && msgstr && msgid.endsWith('\\n') !== msgstr.endsWith('\\n'),
+      ({ msgid, msgstr }) => msgid && msgstr && trailingNewline.test(msgid) !== trailingNewline.test(msgstr),
     );
 
     expect(entries.length).toBeGreaterThan(0);
