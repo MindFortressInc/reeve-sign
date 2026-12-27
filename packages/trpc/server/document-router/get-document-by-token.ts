@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
+import { isBlankEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
 
@@ -11,6 +12,12 @@ export const getDocumentByTokenRoute = authenticatedProcedure
   .output(ZGetDocumentByTokenResponseSchema)
   .query(async ({ input, ctx }) => {
     const { token } = input;
+
+    if (isBlankEmail(ctx.user.email)) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: 'Document not found',
+      });
+    }
 
     const envelope = await prisma.envelope.findFirst({
       where: {

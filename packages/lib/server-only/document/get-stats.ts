@@ -8,6 +8,7 @@ import { DateTime } from 'luxon';
 
 import { STATS_COUNT_CAP } from '../../constants/document';
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
+import { isBlankEmail } from '../../utils/same-email';
 import { getTeamById } from '../team/get-team';
 
 // Kysely query builder type for Envelope queries.
@@ -27,6 +28,10 @@ const recipientExists = (
   email: string,
   extra?: (qb: RecipientExpressionBuilder) => Expression<SqlBool>,
 ) => {
+  if (isBlankEmail(email)) {
+    return eb.or([]); // Always false.
+  }
+
   let sub = eb
     .selectFrom('Recipient')
     .whereRef('Recipient.envelopeId', '=', 'Envelope.id')

@@ -5,6 +5,7 @@ import { DocumentStatus, DocumentVisibility, EnvelopeType, TeamMemberRole } from
 import { match } from 'ts-pattern';
 
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { isBlankEmail, isSameEmail } from '../../utils/same-email';
 import { getUserTeamGroups } from '../team/get-user-team-groups';
 
 export type SearchDocumentsWithKeywordOptions = {
@@ -44,14 +45,17 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
         },
       ],
     },
-    // Documents where the user is a recipient (completed or pending).
-    {
+  ];
+
+  // Documents where the user is a recipient (completed or pending).
+  if (!isBlankEmail(user.email)) {
+    filters.push({
       status: { in: [DocumentStatus.COMPLETED, DocumentStatus.PENDING] },
       recipients: { some: { email: user.email } },
       title: { contains: query, mode: 'insensitive' },
       deletedAt: null,
-    },
-  ];
+    });
+  }
 
   // Team documents the user has access to.
   if (teamIds.length > 0) {
@@ -133,7 +137,7 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
       if (envelope.userId === user.id || (envelope.teamId && teamGroupsByTeamId.has(envelope.teamId))) {
         path = `${formatDocumentsPath(envelope.team.url)}/${legacyDocumentId}`;
       } else {
-        const signingToken = envelope.recipients.find((r) => r.email === user.email)?.token;
+        const signingToken = envelope.recipients.find((r) => isSameEmail(r.email, user.email))?.token;
         path = `/sign/${signingToken}`;
       }
 

@@ -16,6 +16,7 @@ import { match } from 'ts-pattern';
 
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
+import { isBlankEmail, isSameEmail } from '../../utils/same-email';
 import { canAccessTeamDocument } from '../../utils/teams';
 import { isReeveAdminSystemUserEmail } from '../reeve-admin/get-reeve-admin-system-user';
 import { getTeamById } from '../team/get-team';
@@ -80,6 +81,10 @@ const recipientExists = (
   email: string,
   extra?: (qb: RecipientExpressionBuilder) => Expression<SqlBool>,
 ) => {
+  if (isBlankEmail(email)) {
+    return eb.or([]); // Always false.
+  }
+
   let sub = eb
     .selectFrom('Recipient')
     .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
@@ -535,7 +540,9 @@ export const findDocuments = async ({
     return {
       ...maskedDocument,
       recipients: document.recipients.map((recipient) =>
-        recipient.email === user.email || recipient.email === teamEmail ? recipient : { ...recipient, token: '' },
+        isSameEmail(recipient.email, user.email) || isSameEmail(recipient.email, teamEmail)
+          ? recipient
+          : { ...recipient, token: '' },
       ),
     };
   });

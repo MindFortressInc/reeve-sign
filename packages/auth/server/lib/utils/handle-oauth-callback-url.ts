@@ -5,6 +5,7 @@ import { onCreateUserHook } from '@documenso/lib/server-only/user/create-user';
 import { deletedServiceAccountEmail } from '@documenso/lib/server-only/user/service-accounts/deleted-account';
 import { legacyServiceAccountEmail } from '@documenso/lib/server-only/user/service-accounts/legacy-service-account';
 import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
+import { isBlankEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import { UserSecurityAuditLogType } from '@prisma/client';
 import { decodeIdToken, OAuth2Client } from 'arctic';
@@ -220,7 +221,7 @@ export const validateOauth = async (options: HandleOAuthCallbackUrlOptions) => {
   const name = claims.name;
   const sub = claims.sub;
 
-  if (typeof email !== 'string') {
+  if (typeof email !== 'string' || isBlankEmail(email)) {
     throw new AppError(AuthenticationErrorCode.InvalidRequest, {
       message: 'Missing email',
     });

@@ -1,6 +1,8 @@
 import { findDocuments } from '@documenso/lib/server-only/document/find-documents';
+import { searchDocumentsWithKeyword } from '@documenso/lib/server-only/document/search-documents-with-keyword';
 import { isReeveAdminSystemUserEmail } from '@documenso/lib/server-only/reeve-admin/get-reeve-admin-system-user';
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
+import { maskRecipientTokensForDocument } from '@documenso/lib/utils/mask-recipient-tokens-for-document';
 import { prisma } from '@documenso/prisma';
 import { findInbox } from '@documenso/trpc/server/document-router/find-inbox';
 import { DocumentVisibility, TeamMemberRole } from '@prisma/client';
@@ -43,6 +45,10 @@ vi.mock('@documenso/prisma', () => {
 
 vi.mock('@documenso/lib/server-only/team/get-team', () => ({ getTeamById: vi.fn() }));
 
+vi.mock('@documenso/lib/server-only/team/get-user-team-groups', () => ({
+  getUserTeamGroups: vi.fn(() => Promise.resolve(new Map())),
+}));
+
 vi.mock('@documenso/lib/server-only/reeve-admin/get-reeve-admin-system-user', () => ({
   isReeveAdminSystemUserEmail: vi.fn(),
 }));
@@ -78,6 +84,28 @@ const arrange = ({ user, role, envelope }: Scenario) => {
 
 const tokensIn = ({ data }: { data: Array<{ recipients: Array<{ token: string }> }> }) =>
   data.flatMap(({ recipients }) => recipients.map(({ token }) => token));
+
+/**
+ * Searches as a user who owns nothing and is in no team, for a document sent to their own email.
+ * Only the filter on that email can find it, so the stand-in for the database checks just that one.
+ */
+const searchAs = async (email: string) => {
+  const envelope = {
+    ...envelopeWith(DocumentVisibility.EVERYONE),
+    secondaryId: 'document_1',
+    title: 'Offer letter',
+    team: { url: 'team' },
+    recipients: [{ email, token: `token:${email}` }],
+  };
+
+  type SearchArgs = { where: { OR: Array<{ recipients?: { some: { email: string } } }> } };
+
+  vi.mocked(prisma.user.findFirstOrThrow).mockResolvedValue({ ...COLLEAGUE, email } as never);
+  vi.mocked(prisma.envelope.findMany).mockImplementation((({ where }: SearchArgs) =>
+    Promise.resolve(where.OR.some(({ recipients }) => recipients?.some.email === email) ? [envelope] : [])) as never);
+
+  return await searchDocumentsWithKeyword({ query: 'offer', userId: COLLEAGUE.id });
+};
 
 const ALL_TOKENS = [`token:${CO_SIGNER.email}`, 'token:signer@example.com', `token:${TEAM_EMAIL}`];
 
@@ -152,5 +180,39 @@ describe('findInbox', () => {
 
   it('still gives the owner every token', async () => {
     expect(await inboxOf(SENDER)).toEqual(ALL_TOKENS);
+  });
+});
+
+describe('searchDocumentsWithKeyword', () => {
+  it('links a recipient to their own signing page', async () => {
+    expect(await searchAs(CO_SIGNER.email)).toMatchObject([{ path: `/sign/token:${CO_SIGNER.email}` }]);
+  });
+});
+
+/** DEV-23504: a signer may have no email, and an account with a blank one is not that signer. */
+describe.each(['', ' '])('an account with the same blank email as the signer ("%s")', (email) => {
+  const user = { ...COLLEAGUE, email };
+  const envelope = { ...envelopeWith(DocumentVisibility.ADMIN), recipients: [{ email, token: 'token:no-email' }] };
+
+  it('finds no document in the inbox', async () => {
+    arrange({ user, role: TeamMemberRole.MEMBER, envelope });
+
+    expect(await findInbox({ userId: user.id })).toMatchObject({ data: [], count: 0 });
+  });
+
+  it('finds no document in search', async () => {
+    expect(await searchAs(email)).toEqual([]);
+  });
+
+  it("does not get the signer's token in the document list", async () => {
+    arrange({ user, role: TeamMemberRole.MEMBER, envelope });
+
+    expect(tokensIn(await findDocuments({ userId: user.id, teamId: TEAM_ID }))).toEqual(['']);
+  });
+
+  it("does not get the signer's token in a masked document", () => {
+    const { Recipient } = maskRecipientTokensForDocument({ document: envelope as never, user });
+
+    expect(Recipient).toMatchObject([{ token: '' }]);
   });
 });

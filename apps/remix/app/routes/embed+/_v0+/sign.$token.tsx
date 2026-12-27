@@ -18,6 +18,7 @@ import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { isRecipientExpired } from '@documenso/lib/utils/recipients';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import { RecipientRole } from '@prisma/client';
 import { data } from 'react-router';
@@ -108,7 +109,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   const isAccessAuthValid = derivedRecipientAccessAuth.every((accesssAuth) =>
     match(accesssAuth)
-      .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
+      .with(DocumentAccessAuth.ACCOUNT, () => isSameEmail(user?.email, recipient.email))
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true) // Allow without account requirement
       .with(DocumentAuth.SMS_CODE, () => hasTextCodePass(recipient)) // DEV-21702: cross-site embeds never carry it
       .exhaustive(),
@@ -262,7 +263,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
 
   const isAccessAuthValid = derivedRecipientAccessAuth.every((accesssAuth) =>
     match(accesssAuth)
-      .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
+      .with(DocumentAccessAuth.ACCOUNT, () => isSameEmail(user?.email, recipient.email))
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => true)
       .with(DocumentAuth.SMS_CODE, () => true) // DEV-21702: enforced by getEnvelopeForRecipientSigning above
       .exhaustive(),
@@ -364,8 +365,8 @@ const EmbedSignDocumentPageV1 = ({ data }: { data: Awaited<ReturnType<typeof han
   return (
     <DocumentSigningProvider
       email={recipient.email}
-      fullName={user?.email === recipient.email ? user?.name : recipient.name}
-      signature={user?.email === recipient.email ? user?.signature : undefined}
+      fullName={isSameEmail(user?.email, recipient.email) ? user?.name : recipient.name}
+      signature={isSameEmail(user?.email, recipient.email) ? user?.signature : undefined}
       typedSignatureEnabled={document.documentMeta?.typedSignatureEnabled}
       uploadSignatureEnabled={document.documentMeta?.uploadSignatureEnabled}
       drawSignatureEnabled={document.documentMeta?.drawSignatureEnabled}
@@ -399,8 +400,8 @@ const EmbedSignDocumentPageV2 = ({ data }: { data: Awaited<ReturnType<typeof han
     <EnvelopeSigningProvider
       envelopeData={envelopeForSigning}
       email={recipient.email}
-      fullName={user?.email === recipient.email ? user?.name : recipient.name}
-      signature={user?.email === recipient.email ? user?.signature : undefined}
+      fullName={isSameEmail(user?.email, recipient.email) ? user?.name : recipient.name}
+      signature={isSameEmail(user?.email, recipient.email) ? user?.signature : undefined}
     >
       <DocumentSigningAuthProvider documentAuthOptions={envelope.authOptions} recipient={recipient} user={user}>
         <EnvelopeRenderProvider

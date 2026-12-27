@@ -1,3 +1,4 @@
+import { isBlankEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';
 
@@ -11,6 +12,10 @@ export const getInboxCountRoute = authenticatedProcedure
     const { readStatus } = input ?? {};
 
     const userEmail = ctx.user.email;
+
+    if (isBlankEmail(userEmail)) {
+      return { count: 0 };
+    }
 
     const count = await prisma.recipient.count({
       where: {
