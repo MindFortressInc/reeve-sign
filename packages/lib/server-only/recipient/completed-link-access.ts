@@ -54,7 +54,10 @@ export const canViewCompletedLink = ({
     return false;
   }
 
-  return sessionUser.id === ownerId || sessionUser.email.toLowerCase() === recipientEmail.toLowerCase();
+  // A recipient with no email has no account, even if some user's email is blank too.
+  const isRecipient = recipientEmail.trim() !== '' && sessionUser.email.toLowerCase() === recipientEmail.toLowerCase();
+
+  return sessionUser.id === ownerId || isRecipient;
 };
 
 /** Same rule, for routes that only hold the recipient token (the token PDF endpoints). */
