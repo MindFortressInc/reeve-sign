@@ -14,7 +14,7 @@ import {
   isFieldVisible,
 } from '@documenso/lib/utils/field-conditions';
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
+import { DocumentStatus, FieldType, Prisma, RecipientRole, SigningStatus } from '@prisma/client';
 import { match } from 'ts-pattern';
 
 import { procedure } from '../trpc';
@@ -135,12 +135,19 @@ export const signEnvelopeFieldRoute = procedure
 
     const assistant = recipient.role === RecipientRole.ASSISTANT ? recipient : undefined;
 
-    // Final key written by `finalizeFieldFileUpload`. S3 writes don't roll back
-    // with the transaction, so a failure between finalization and COMMIT deletes it.
     let finalizedFileUploadKey: string | undefined;
+    let isCommitPending = false;
 
     const deleteFinalizedFileUpload = async (err: unknown): Promise<never> => {
-      if (finalizedFileUploadKey) {
+      // A lost COMMIT acknowledgement can leave a field referencing the upload.
+      // Prisma's explicit expiry error means the transaction closed before COMMIT.
+      const isExpiredBeforeCommit =
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2028' &&
+        typeof err.meta?.error === 'string' &&
+        err.meta.error.startsWith('Transaction already closed: A commit cannot be executed on an expired transaction.');
+
+      if (finalizedFileUploadKey && (!isCommitPending || isExpiredBeforeCommit)) {
         await deleteS3File(finalizedFileUploadKey).catch(() => undefined);
       }
 
@@ -526,9 +533,7 @@ export const signEnvelopeFieldRoute = procedure
           }),
         });
 
-        // Only COMMIT is left, and a failed COMMIT may still have been applied:
-        // the Field row could reference this object, so stop deleting it.
-        finalizedFileUploadKey = undefined;
+        isCommitPending = true;
 
         return {
           signedField: updatedField,

@@ -149,6 +149,21 @@ describe('envelope.field.sign finalized upload cleanup', () => {
     expect(deleteS3FileMock).not.toHaveBeenCalled();
   });
 
+  it('deletes the finalized object when Prisma refuses to commit an already expired transaction', async () => {
+    const error = 'Transaction already closed: A commit cannot be executed on an expired transaction.';
+
+    commitMock.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError(`Transaction API error: ${error}`, {
+        code: 'P2028',
+        clientVersion: Prisma.prismaVersion.client,
+        meta: { error },
+      }),
+    );
+
+    await expect(signUpload()).rejects.toThrow(error);
+    expect(deleteS3FileMock.mock.calls).toEqual([[FINAL_KEY]]);
+  });
+
   it('keeps the finalized object when the field is signed', async () => {
     const { signedField } = await signUpload();
 
