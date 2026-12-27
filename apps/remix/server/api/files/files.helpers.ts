@@ -1,7 +1,11 @@
+import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { isEnvelopeVisibleToUser } from '@documenso/lib/server-only/envelope/is-envelope-visible-to-user';
 import { generatePartialSignedPdf } from '@documenso/lib/server-only/pdf/generate-partial-signed-pdf';
+import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
+import { hasRecipientAccessByToken } from '@documenso/lib/server-only/recipient/recipient-access-by-token';
+import { hasTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { isReeveAdminSystemUserId } from '@documenso/lib/server-only/reeve-admin/get-reeve-admin-system-user';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
@@ -236,6 +240,36 @@ const handlePendingFileRequest = async ({
   c.header('Content-Disposition', contentDisposition(filename));
 
   return c.body(pdf);
+};
+
+type CheckTokenFileAccessOptions = {
+  token: string;
+  context: Context<HonoEnv>;
+};
+
+/**
+ * Check whether this request may read the files a signing token points to.
+ * QR certificate tokens are unaffected.
+ */
+export const checkTokenFileAccess = async ({ token, context }: CheckTokenFileAccessOptions): Promise<boolean> => {
+  if (token.startsWith('qr_')) {
+    return true;
+  }
+
+  const { user } = await getOptionalSession(context);
+
+  // DEV-15772: same 7-day rule as /sign/<token>/complete.
+  if (!(await canViewCompletedLinkByToken({ token, sessionUser: user }))) {
+    return false;
+  }
+
+  // DEV-21702: a text-code signer's bytes need the pass from the code step.
+  if (!(await hasTextCodeAccessByToken({ token }))) {
+    return false;
+  }
+
+  // DEV-23388: a recipient who needs an account needs it for the bytes too.
+  return await hasRecipientAccessByToken({ token, userId: user?.id });
 };
 
 type CheckEnvelopeFileAccessOptions = {

@@ -5,6 +5,7 @@ import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { ZDirectTemplateEmbedDataSchema } from '@documenso/lib/types/embed-direct-template-schema';
 import { isFieldUnsignedAndRequired, isRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
+import { isDirectLinkAccountRequired } from '@documenso/lib/utils/document-auth';
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
 import { sortFieldsByPosition, validateFieldsInserted } from '@documenso/lib/utils/fields';
 import { dynamicActivate } from '@documenso/lib/utils/i18n';
@@ -45,6 +46,7 @@ import { injectCss } from '~/utils/css-vars';
 
 import type { DirectTemplateLocalField } from '../general/direct-template/direct-template-signing-form';
 import { DocumentSigningAttachmentsPopover } from '../general/document-signing/document-signing-attachments-popover';
+import { useRequiredDocumentSigningAuthContext } from '../general/document-signing/document-signing-auth-provider';
 import { useRequiredDocumentSigningContext } from '../general/document-signing/document-signing-provider';
 import { EmbedClientLoading } from './embed-client-loading';
 import { EmbedDocumentCompleted } from './embed-document-completed';
@@ -79,6 +81,11 @@ export const EmbedDirectTemplateClientPage = ({
   const [searchParams] = useSearchParams();
 
   const { fullName, email, signature, setFullName, setEmail, setSignature } = useRequiredDocumentSigningContext();
+  const { documentAuthOptions } = useRequiredDocumentSigningAuthContext();
+  const isAccountRequired = isDirectLinkAccountRequired({
+    documentAuth: documentAuthOptions,
+    recipientAuth: recipient.authOptions,
+  });
 
   const [hasFinishedInit, setHasFinishedInit] = useState(false);
   const [hasDocumentLoaded, setHasDocumentLoaded] = useState(false);
@@ -86,7 +93,8 @@ export const EmbedDirectTemplateClientPage = ({
 
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const [isEmailLocked, setIsEmailLocked] = useState(false);
+  const [isPrefilledEmailLocked, setIsPrefilledEmailLocked] = useState(false);
+  const isEmailLocked = isAccountRequired || isPrefilledEmailLocked;
   const [isNameLocked, setIsNameLocked] = useState(false);
 
   const [showPendingFieldTooltip, setShowPendingFieldTooltip] = useState(false);
@@ -273,9 +281,9 @@ export const EmbedDirectTemplateClientPage = ({
     try {
       const data = ZDirectTemplateEmbedDataSchema.parse(JSON.parse(decodeURIComponent(atob(hash))));
 
-      if (data.email) {
+      if (data.email && !isAccountRequired) {
         setEmail(data.email);
-        setIsEmailLocked(!!data.lockEmail);
+        setIsPrefilledEmailLocked(!!data.lockEmail);
       }
 
       if (data.name) {

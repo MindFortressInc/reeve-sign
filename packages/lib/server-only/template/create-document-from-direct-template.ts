@@ -38,6 +38,7 @@ import {
   createDocumentAuthOptions,
   createRecipientAuthOptions,
   extractDocumentAuthMethods,
+  isDirectLinkAccountRequired,
 } from '../../utils/document-auth';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import {
@@ -277,7 +278,15 @@ export const createDocumentFromDirectTemplate = async ({
     .with(undefined, () => true)
     .exhaustive();
 
-  if (!isAccessAuthValid) {
+  // DEV-23388: the direct recipient's own account requirement, which the gate above does not read.
+  const isAccountValid =
+    user?.email === directRecipientEmail ||
+    !isDirectLinkAccountRequired({
+      documentAuth: directTemplateEnvelope.authOptions,
+      recipientAuth: directTemplateRecipient.authOptions,
+    });
+
+  if (!isAccessAuthValid || !isAccountValid) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, { message: 'You must be logged in' });
   }
 

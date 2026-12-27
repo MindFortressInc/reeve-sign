@@ -8,7 +8,7 @@ import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organis
 import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
 import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import { extractDocumentAuthMethods, isDirectLinkAccountRequired } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { data } from 'react-router';
 import { match } from 'ts-pattern';
@@ -95,6 +95,14 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   // DEV-21702: a text code set on the direct recipient itself is refused (no stored phone).
   if (isTextCodeRequired({ documentAuthOptions: template.authOptions, recipient })) {
+    throw data({ type: 'embed-authentication-required', returnTo: `/embed/direct/${token}` }, { status: 401 });
+  }
+
+  // DEV-23388: the direct recipient's own account requirement, which the first gate does not read.
+  if (
+    !user &&
+    isDirectLinkAccountRequired({ documentAuth: template.authOptions, recipientAuth: recipient.authOptions })
+  ) {
     throw data({ type: 'embed-authentication-required', returnTo: `/embed/direct/${token}` }, { status: 401 });
   }
 
