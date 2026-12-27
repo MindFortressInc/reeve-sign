@@ -8,6 +8,7 @@ import type { TDetectedRecipientSchema } from '@documenso/lib/server-only/ai/env
 import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import { nanoid } from '@documenso/lib/universal/id';
 import { canRecipientBeModified as utilCanRecipientBeModified } from '@documenso/lib/utils/recipients';
+import { isBlankEmail, isSameEmail } from '@documenso/lib/utils/same-email';
 import { trpc } from '@documenso/trpc/react';
 import { RecipientActionAuthSelect } from '@documenso/ui/components/recipient/recipient-action-auth-select';
 import {
@@ -182,7 +183,7 @@ export const EnvelopeEditorRecipientForm = () => {
   const hasCurrentEditorInfo = Boolean(currentEditorEmail || currentEditorName);
 
   const isUserAlreadyARecipient = watchedSigners.some(
-    (signer) => signer.email.toLowerCase() === currentEditorEmail?.toLowerCase(),
+    (signer) => isSameEmail(signer.email.toLowerCase(), currentEditorEmail?.toLowerCase()),
   );
 
   const hasDocumentBeenSent = recipients.some(
@@ -605,7 +606,7 @@ export const EnvelopeEditorRecipientForm = () => {
               variant="outline"
               className="flex flex-row items-center"
               size="sm"
-              disabled={isSubmitting || isUserAlreadyARecipient}
+              disabled={isSubmitting || (!isEmbedded && isBlankEmail(currentEditorEmail)) || isUserAlreadyARecipient}
               onClick={() => onAddSelfSigner()}
             >
               <Trans>Add Myself</Trans>

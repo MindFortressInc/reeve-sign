@@ -7,6 +7,7 @@ import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth'
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
 import { nanoid } from '@documenso/lib/universal/id';
 import { canRecipientBeModified as utilCanRecipientBeModified } from '@documenso/lib/utils/recipients';
+import { isBlankEmail, isSameEmail } from '@documenso/lib/utils/same-email';
 import { trpc } from '@documenso/trpc/react';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import { RecipientActionAuthSelect } from '@documenso/ui/components/recipient/recipient-action-auth-select';
@@ -238,7 +239,7 @@ export const AddSignersFormPartial = ({
 
   const emptySignerIndex = watchedSigners.findIndex((signer) => !signer.name && !signer.email);
   const isUserAlreadyARecipient = watchedSigners.some(
-    (signer) => signer.email.toLowerCase() === user?.email?.toLowerCase(),
+    (signer) => isSameEmail(signer.email.toLowerCase(), user.email.toLowerCase()),
   );
 
   const hasDocumentBeenSent = recipients.some((recipient) => recipient.sendStatus === SendStatus.SENT);
@@ -909,7 +910,7 @@ export const AddSignersFormPartial = ({
                 type="button"
                 variant="secondary"
                 className="bg-black/5 hover:bg-black/10 dark:bg-muted dark:hover:bg-muted/80"
-                disabled={isSubmitting || isUserAlreadyARecipient}
+                disabled={isSubmitting || isBlankEmail(user.email) || isUserAlreadyARecipient}
                 onClick={() => onAddSelfSigner()}
               >
                 <Plus className="mr-2 -ml-1 h-5 w-5" />

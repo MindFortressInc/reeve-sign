@@ -224,6 +224,7 @@ export const validateOauth = async (options: HandleOAuthCallbackUrlOptions) => {
   if (typeof email !== 'string' || isBlankEmail(email)) {
     throw new AppError(AuthenticationErrorCode.InvalidRequest, {
       message: 'Missing email',
+      statusCode: 400,
     });
   }
 

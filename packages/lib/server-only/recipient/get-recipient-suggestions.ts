@@ -1,3 +1,4 @@
+import { isBlankEmail, isSameEmail } from '@documenso/lib/utils/same-email';
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, Prisma } from '@prisma/client';
@@ -84,7 +85,9 @@ export const getRecipientSuggestions = async ({ userId, teamId, query }: GetReci
       take: 5,
     });
 
-    const uniqueTeamMember = teamMembers.find((member) => !recipients.some((r) => r.email === member.user.email));
+    const uniqueTeamMember = teamMembers.find(
+      ({ user }) => !isBlankEmail(user.email) && !recipients.some((r) => isSameEmail(r.email, user.email)),
+    );
 
     if (uniqueTeamMember) {
       const teamMemberSuggestion = {

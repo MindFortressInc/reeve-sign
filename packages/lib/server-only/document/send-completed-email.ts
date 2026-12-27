@@ -17,6 +17,7 @@ import { unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderCustomEmailTemplate } from '../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
+import { isBlankEmail, isSameEmail } from '../../utils/same-email';
 import { formatDocumentsPath } from '../../utils/teams';
 import { getEmailContext } from '../email/get-email-context';
 
@@ -115,7 +116,9 @@ export const sendCompletedEmail = async ({ id, requestMetadata }: SendDocumentOp
   //    - Recipient emails are disabled
   if (
     isOwnerDocumentCompletedEmailEnabled &&
-    (!envelope.recipients.find((recipient) => recipient.email === owner.email) || !isDocumentCompletedEmailEnabled)
+    !isBlankEmail(owner.email) &&
+    (!isDocumentCompletedEmailEnabled ||
+      !envelope.recipients.some((recipient) => isSameEmail(recipient.email, owner.email)))
   ) {
     const template = createElement(DocumentCompletedEmailTemplate, {
       documentName: envelope.title,
@@ -186,7 +189,7 @@ export const sendCompletedEmail = async ({ id, requestMetadata }: SendDocumentOp
       const template = createElement(DocumentCompletedEmailTemplate, {
         documentName: envelope.title,
         assetBaseUrl,
-        downloadLink: recipient.email === owner.email ? documentOwnerDownloadLink : downloadLink,
+        downloadLink: isSameEmail(recipient.email, owner.email) ? documentOwnerDownloadLink : downloadLink,
         customBody:
           isDirectTemplate && envelope.documentMeta?.message
             ? renderCustomEmailTemplate(envelope.documentMeta.message, customEmailTemplate)
