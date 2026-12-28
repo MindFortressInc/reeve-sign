@@ -169,7 +169,11 @@ describe.each(cases)('$name', (testCase) => {
   });
 });
 
-it.each(['document', 'template', 'envelope'] as const)('rejects a new V1 upload before updating the %s', async (kind) => {
+it.each([
+  'document',
+  'template',
+  'envelope',
+] as const)('rejects a new V1 upload before updating the %s', async (kind) => {
   vi.clearAllMocks();
   apiTokenFindFirstMock.mockResolvedValue(API_TOKEN);
   getApiTokenByTokenMock.mockResolvedValue(API_TOKEN);
@@ -203,9 +207,17 @@ it.each(['document', 'template', 'envelope'] as const)('rejects a new V1 upload 
 
   const calls = {
     document: async () =>
-      await callerWith(await mint('documentId:7')).updateDocument({ documentId: 7, title: 'Changed title', recipients }),
+      await callerWith(await mint('documentId:7')).updateDocument({
+        documentId: 7,
+        title: 'Changed title',
+        recipients,
+      }),
     template: async () =>
-      await callerWith(await mint('templateId:7')).updateTemplate({ templateId: 7, title: 'Changed title', recipients }),
+      await callerWith(await mint('templateId:7')).updateTemplate({
+        templateId: 7,
+        title: 'Changed title',
+        recipients,
+      }),
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     envelope: async () => await callerWith(await mint('envelopeId:envelope_org_a')).updateEnvelope(form as never),
   };
