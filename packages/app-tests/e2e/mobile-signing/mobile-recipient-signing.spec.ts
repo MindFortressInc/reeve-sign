@@ -201,6 +201,9 @@ test.describe('[DEV-659] Mobile recipient signing (V1 envelope, internalVersion=
 
     await page.screenshot({ path: shot('05-fields-inserted'), fullPage: true });
 
+    // DEV-22603: with every field filled in, the page says one step is left.
+    await expect(page.getByText('One step left: press Complete to finish').filter({ visible: true })).toBeVisible();
+
     // --- Step 4: complete, via the widget's own collapsed-header trigger ---
     const completeBtn = page.getByRole('button', { name: 'Complete', exact: true });
     await expect(completeBtn).toBeVisible({ timeout: 15_000 });

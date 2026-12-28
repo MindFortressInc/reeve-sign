@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isEnvelopeVisibleToUser } from '@documenso/lib/server-only/envelope/is-envelope-visible-to-user';
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 
@@ -36,6 +37,13 @@ export const getEnvelopeRecipientRoute = authenticatedProcedure
     });
 
     if (!recipient) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: 'Recipient not found',
+      });
+    }
+
+    // Additional validation to check visibility.
+    if (!(await isEnvelopeVisibleToUser({ envelopeId: recipient.envelopeId, userId: user.id, teamId }))) {
       throw new AppError(AppErrorCode.NOT_FOUND, {
         message: 'Recipient not found',
       });

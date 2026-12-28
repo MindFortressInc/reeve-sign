@@ -28,6 +28,10 @@ export const callbackRoute = new Hono<HonoAuthContext>()
         orgUrl,
       });
     } catch (err) {
+      if (err instanceof AppError && err.statusCode === 400) {
+        throw err;
+      }
+
       console.error(err);
 
       if (err instanceof Error) {

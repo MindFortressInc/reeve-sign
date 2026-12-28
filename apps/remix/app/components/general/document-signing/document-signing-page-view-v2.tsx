@@ -28,6 +28,7 @@ import { SignFieldInitialsDialog } from '~/components/dialogs/sign-field-initial
 import { SignFieldNameDialog } from '~/components/dialogs/sign-field-name-dialog';
 import { SignFieldNumberDialog } from '~/components/dialogs/sign-field-number-dialog';
 import { SignFieldSignatureDialog } from '~/components/dialogs/sign-field-signature-dialog';
+import { SignFieldSignatureRemoveDialog } from '~/components/dialogs/sign-field-signature-remove-dialog';
 import { SignFieldTextDialog } from '~/components/dialogs/sign-field-text-dialog';
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
 import { EnvelopeSignerPageRenderer } from '~/components/general/envelope-signing/envelope-signer-page-renderer';
@@ -40,6 +41,7 @@ import { EnvelopeItemSelector } from '../envelope-editor/envelope-file-selector'
 import EnvelopeSignerForm from '../envelope-signing/envelope-signer-form';
 import { EnvelopeSignerHeader } from '../envelope-signing/envelope-signer-header';
 import { DocumentSigningMobileWidget } from './document-signing-mobile-widget';
+import { hasOneStepLeftText } from './document-signing-one-step-left';
 import { DocumentSigningRejectDialog } from './document-signing-reject-dialog';
 import { useRequiredEnvelopeSigningContext } from './envelope-signing-provider';
 
@@ -57,6 +59,9 @@ export const DocumentSigningPageViewV2 = () => {
     requiredRecipientFields,
     selectedAssistantRecipientFields,
   } = useRequiredEnvelopeSigningContext();
+
+  const isOneStepLeft =
+    recipientFieldsRemaining.length === 0 && requiredRecipientFields.length > 0 && hasOneStepLeftText(recipient.role);
 
   const {
     isEmbed = false,
@@ -90,6 +95,7 @@ export const DocumentSigningPageViewV2 = () => {
       <SignFieldInitialsDialog.Root />
       <SignFieldDropdownDialog.Root />
       <SignFieldSignatureDialog.Root />
+      <SignFieldSignatureRemoveDialog.Root />
       <SignFieldCheckboxDialog.Root />
       <SignFieldFileUploadDialog.Root />
 
@@ -129,11 +135,15 @@ export const DocumentSigningPageViewV2 = () => {
 
                 <div className="ml-2 flex items-center gap-1">
                   <span className="rounded border bg-muted/50 px-2 py-0.5 text-muted-foreground text-xs">
-                    <Plural
-                      value={recipientFieldsRemaining.length}
-                      one="1 Field Remaining"
-                      other="# Fields Remaining"
-                    />
+                    {isOneStepLeft ? (
+                      <Trans>One step left</Trans>
+                    ) : (
+                      <Plural
+                        value={recipientFieldsRemaining.length}
+                        one="1 Field Remaining"
+                        other="# Fields Remaining"
+                      />
+                    )}
                   </span>
 
                   <Button

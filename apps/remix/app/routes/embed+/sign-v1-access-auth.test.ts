@@ -58,6 +58,7 @@ const refusalFor = async ({ globalAccessAuth = [], accessAuth = [], user = null,
     id: 1,
     teamId: 2,
     status: DocumentStatus.PENDING,
+    completedAt: null,
     authOptions: { globalAccessAuth, globalActionAuth: [] },
   });
   recipientMock.mockReturnValue({ id: 7, email: SIGNER.email, authOptions: { accessAuth, actionAuth: [] } });

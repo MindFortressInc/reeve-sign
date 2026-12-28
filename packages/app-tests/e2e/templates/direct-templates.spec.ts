@@ -1,5 +1,5 @@
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
-import { createDocumentAuthOptions } from '@documenso/lib/utils/document-auth';
+import { createDocumentAuthOptions, createRecipientAuthOptions } from '@documenso/lib/utils/document-auth';
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
 import { formatDirectTemplatePath } from '@documenso/lib/utils/templates';
 import { prisma } from '@documenso/prisma';
@@ -199,6 +199,91 @@ test('[DIRECT_TEMPLATES]: V2 direct template link auth access', async ({ page })
   await page.waitForURL(/\/sign/);
   await expect(page.getByRole('heading', { name: 'Document Signed' })).toBeVisible();
 });
+
+// DEV-23388: the account requirement can sit on the direct recipient instead of the template.
+for (const internalVersion of [1, 2] as const) {
+  test(`[DIRECT_TEMPLATES]: V${internalVersion} direct template recipient requires an account`, async ({ page }) => {
+    const { user, team } = await seedUser();
+    const { user: visitor } = await seedUser();
+
+    const template = await seedDirectTemplate({
+      title: 'Recipient account direct link',
+      userId: user.id,
+      teamId: team.id,
+      internalVersion,
+    });
+
+    const directTemplateToken = template.directLink?.token || '';
+    const directTemplatePath = formatDirectTemplatePath(directTemplateToken);
+
+    const { token } = await prisma.recipient.update({
+      where: { id: template.directLink?.directTemplateRecipientId },
+      // The seeded token is only five digits, too short to be unique across tests.
+      data: { token: nanoid(), authOptions: createRecipientAuthOptions({ accessAuth: ['ACCOUNT'], actionAuth: [] }) },
+    });
+
+    const { id: envelopeItemId } = await prisma.envelopeItem.findFirstOrThrow({ where: { envelopeId: template.id } });
+
+    const getPdfStatus = async () => {
+      const response = await page
+        .context()
+        .request.get(`${NEXT_PUBLIC_WEBAPP_URL()}/api/files/token/${token}/envelopeItem/${envelopeItemId}`);
+
+      return response.status();
+    };
+
+    const getSubmitStatus = async (directRecipientEmail: string) => {
+      const response = await page
+        .context()
+        .request.post(`${NEXT_PUBLIC_WEBAPP_URL()}/api/trpc/template.createDocumentFromDirectTemplate`, {
+          data: {
+            json: {
+              directRecipientEmail,
+              directTemplateToken,
+              signedFieldValues: [],
+              templateUpdatedAt: template.updatedAt.toISOString(),
+            },
+            meta: { values: { templateUpdatedAt: ['Date'] } },
+          },
+        });
+
+      return response.status();
+    };
+
+    const embedResponse = await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/embed/direct/${directTemplateToken}`);
+    expect(embedResponse?.status()).toBe(401);
+
+    await page.goto(directTemplatePath);
+    await expect(page.getByText('Authentication required')).toBeVisible();
+    expect(await getPdfStatus()).toBe(404);
+    expect(await getSubmitStatus(visitor.email)).toBe(401);
+
+    // Any account will do, but the document must go to that account's email.
+    await apiSignin({ page, email: visitor.email });
+
+    if (internalVersion === 1) {
+      const hash = Buffer.from(JSON.stringify({ email: user.email, lockEmail: true })).toString('base64');
+      await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/embed/direct/${directTemplateToken}#${hash}`);
+      await expect(page.locator('#email')).toHaveValue(visitor.email);
+    }
+
+    await page.goto(directTemplatePath);
+    await expect(page.getByText('Authentication required')).not.toBeVisible();
+    expect(await getPdfStatus()).toBe(200);
+    expect(await getSubmitStatus(user.email)).toBe(401);
+    expect(await getSubmitStatus(visitor.email)).toBe(200);
+
+    // The V2 page signs as the account instead of asking for an email.
+    if (internalVersion === 2) {
+      await page.getByRole('button', { name: 'Complete' }).click();
+      await expect(page.getByLabel('Your Email')).not.toBeVisible();
+
+      await page.getByRole('button', { name: 'Sign' }).click();
+      await page.waitForURL(/\/sign/);
+      await expect(page.getByRole('heading', { name: 'Document Signed' })).toBeVisible();
+    }
+  });
+}
 
 test('[DIRECT_TEMPLATES]: use direct template link with 1 recipient', async ({ page }) => {
   const { team, owner, organisation } = await seedTeam({

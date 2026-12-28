@@ -18,9 +18,10 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { type EnvelopeIdOptions, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
+import { isSameEmail } from '../../utils/same-email';
 import { getEmailContext } from '../email/get-email-context';
+import { isEnvelopeVisibleToUser } from '../envelope/is-envelope-visible-to-user';
 import { isReeveAdminSystemUserId } from '../reeve-admin/get-reeve-admin-system-user';
-import { getMemberRoles } from '../team/get-member-roles';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
 export type DeleteDocumentOptions = {
@@ -68,27 +69,25 @@ export const deleteDocument = async ({ id, userId, teamId, requestMetadata }: De
     });
   }
 
-  const isUserTeamMember = await getMemberRoles({
+  // DEV-22994: being in the envelope's team is not enough, the member must also be
+  // able to see the envelope. Throws when they are not in the team at all.
+  const canTeamMemberSeeEnvelope = await isEnvelopeVisibleToUser({
+    envelopeId: envelope.id,
+    userId,
     teamId: envelope.teamId,
-    reference: {
-      type: 'User',
-      id: userId,
-    },
-  })
-    .then(() => true)
-    .catch(() => false);
+  }).catch(() => false);
 
   const isUserOwner = envelope.userId === userId;
-  const userRecipient = envelope.recipients.find((recipient) => recipient.email === user.email);
+  const userRecipient = envelope.recipients.find((recipient) => isSameEmail(recipient.email, user.email));
 
-  if (!isUserOwner && !isUserTeamMember && !userRecipient) {
+  if (!isUserOwner && !canTeamMemberSeeEnvelope && !userRecipient) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {
       message: 'Not allowed',
     });
   }
 
   // Handle hard or soft deleting the actual document if user has permission.
-  if (isUserOwner || isUserTeamMember) {
+  if (isUserOwner || canTeamMemberSeeEnvelope) {
     await handleDocumentOwnerDelete({
       envelope,
       requestMetadata,

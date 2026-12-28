@@ -10,6 +10,7 @@ import { getCertificateSignerLines } from '@documenso/lib/utils/certificate-sign
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { filterVisibleFields } from '@documenso/lib/utils/field-conditions';
 import { getTranslations } from '@documenso/lib/utils/i18n';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@documenso/ui/primitives/table';
 import { msg } from '@lingui/core/macro';
@@ -125,7 +126,7 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
   i18n.loadAndActivate({ locale: documentLanguage, messages });
 
   const isOwner = (email: string) => {
-    return email.toLowerCase() === document.user.email.toLowerCase();
+    return isSameEmail(email.toLowerCase(), document.user.email.toLowerCase());
   };
 
   const getDevice = (userAgent?: string | null) => {

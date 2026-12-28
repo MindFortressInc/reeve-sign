@@ -1,6 +1,7 @@
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 import { maskRecipientTokensForDocument } from '@documenso/lib/utils/mask-recipient-tokens-for-document';
+import { isBlankEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import type { Envelope, Prisma } from '@prisma/client';
 import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';
@@ -48,6 +49,16 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, orderBy }: Fin
       email: true,
     },
   });
+
+  if (isBlankEmail(user.email)) {
+    return {
+      data: [],
+      count: 0,
+      currentPage: Math.max(page, 1),
+      perPage,
+      totalPages: 0,
+    };
+  }
 
   const orderByColumn = orderBy?.column ?? 'createdAt';
   const orderByDirection = orderBy?.direction ?? 'desc';
@@ -106,12 +117,18 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, orderBy }: Fin
     }),
   ]);
 
-  const maskedData = data.map((document) =>
-    maskRecipientTokensForDocument({
+  // DEV-22994: `recipients` is what the route returns, so it must be the masked one.
+  const maskedData = data.map((document) => {
+    const maskedDocument = maskRecipientTokensForDocument({
       document,
       user,
-    }),
-  );
+    });
+
+    return {
+      ...maskedDocument,
+      recipients: maskedDocument.Recipient,
+    };
+  });
 
   return {
     data: maskedData,

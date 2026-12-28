@@ -6,6 +6,7 @@ import { NEXT_PUBLIC_WEBAPP_URL } from '../constants/app';
 import { AppError, AppErrorCode } from '../errors/app-error';
 import type { TRecipientLite } from '../types/recipient';
 import { extractLegacyIds } from '../universal/id';
+import { isSameEmail } from './same-email';
 import { zEmail } from './zod';
 
 /**
@@ -106,7 +107,7 @@ export const findRecipientByEmail = <T extends { email: string }>({
   recipients: T[];
   userEmail: string;
   teamEmail?: string | null;
-}) => recipients.find((r) => r.email === userEmail || (teamEmail && r.email === teamEmail));
+}) => recipients.find((r) => isSameEmail(r.email, userEmail) || isSameEmail(r.email, teamEmail));
 
 export const isRecipientEmailValidForSending = (recipient: Pick<TRecipientLite, 'email'>) => {
   return zEmail().safeParse(recipient.email).success;

@@ -5,6 +5,7 @@ import { isTemplateRecipientEmailPlaceholder } from '@documenso/lib/constants/te
 import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
 import { nanoid } from '@documenso/lib/universal/id';
+import { isBlankEmail, isSameEmail } from '@documenso/lib/utils/same-email';
 import { generateRecipientPlaceholder } from '@documenso/lib/utils/templates';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import { RecipientActionAuthSelect } from '@documenso/ui/components/recipient/recipient-action-auth-select';
@@ -626,7 +627,7 @@ export const AddTemplatePlaceholderRecipientsFormPartial = ({
                                         disabled={
                                           field.disabled ||
                                           isSubmitting ||
-                                          signers[index].email === user?.email ||
+                                          isSameEmail(signers[index].email, user.email) ||
                                           isSignerDirectRecipient(signer)
                                         }
                                         maxLength={254}
@@ -663,7 +664,7 @@ export const AddTemplatePlaceholderRecipientsFormPartial = ({
                                         disabled={
                                           field.disabled ||
                                           isSubmitting ||
-                                          signers[index].email === user?.email ||
+                                          isSameEmail(signers[index].email, user.email) ||
                                           isSignerDirectRecipient(signer)
                                         }
                                         maxLength={255}
@@ -790,7 +791,11 @@ export const AddTemplatePlaceholderRecipientsFormPartial = ({
                 type="button"
                 className="bg-black/5 hover:bg-black/10 dark:bg-muted dark:hover:bg-muted/80"
                 variant="secondary"
-                disabled={isSubmitting || form.getValues('signers').some((signer) => signer.email === user?.email)}
+                disabled={
+                  isSubmitting ||
+                  isBlankEmail(user.email) ||
+                  form.getValues('signers').some((signer) => isSameEmail(signer.email, user.email))
+                }
                 onClick={() => onAddPlaceholderSelfRecipient()}
               >
                 <Plus className="mr-2 -ml-1 h-5 w-5" />

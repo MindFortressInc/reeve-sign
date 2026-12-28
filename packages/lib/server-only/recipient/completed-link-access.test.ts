@@ -67,4 +67,11 @@ describe('completed-link-access', () => {
       canViewCompletedLink({ ...base, completedAt: daysAgo(400), sessionUser: { id: 2, email: 'signer@example.COM' } }),
     ).toBe(true);
   });
+
+  it('admits only the owner after 7 days when the recipient has no email', () => {
+    const noEmail = { ...base, recipientEmail: '', completedAt: daysAgo(8) };
+
+    expect(canViewCompletedLink({ ...noEmail, sessionUser: { id: 2, email: '' } })).toBe(false);
+    expect(canViewCompletedLink({ ...noEmail, sessionUser: owner })).toBe(true);
+  });
 });

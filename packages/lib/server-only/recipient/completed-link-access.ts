@@ -1,6 +1,8 @@
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus } from '@prisma/client';
 
+import { isSameEmail } from '../../utils/same-email';
+
 /**
  * DEV-15772: a signing link (`/sign/<token>`) is a bearer credential that
  * outlives the signing, and signers forward it. For the first
@@ -54,7 +56,9 @@ export const canViewCompletedLink = ({
     return false;
   }
 
-  return sessionUser.id === ownerId || sessionUser.email.toLowerCase() === recipientEmail.toLowerCase();
+  const isRecipient = isSameEmail(recipientEmail.toLowerCase(), sessionUser.email.toLowerCase());
+
+  return sessionUser.id === ownerId || isRecipient;
 };
 
 /** Same rule, for routes that only hold the recipient token (the token PDF endpoints). */

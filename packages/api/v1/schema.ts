@@ -2,7 +2,7 @@ import { extendZodWithOpenApi } from '@anatine/zod-openapi';
 import { DATE_FORMATS } from '@documenso/lib/constants/date-formats';
 import { SUPPORTED_LANGUAGE_CODES } from '@documenso/lib/constants/i18n';
 import { TIME_ZONES } from '@documenso/lib/constants/time-zones';
-import { ZUrlSchema } from '@documenso/lib/schemas/common';
+import { ZPresignedUploadFileSizeSchema, ZUrlSchema } from '@documenso/lib/schemas/common';
 import {
   ZDocumentAccessAuthTypesSchema,
   ZDocumentActionAuthTypesSchema,
@@ -166,6 +166,7 @@ export type TSenderVerificationSchema = z.infer<typeof ZSenderVerificationSchema
 
 export const ZCreateDocumentMutationSchema = z.object({
   title: z.string().min(1),
+  fileSize: ZPresignedUploadFileSizeSchema.optional(),
   externalId: z.string().nullish(),
   folderId: z
     .string()

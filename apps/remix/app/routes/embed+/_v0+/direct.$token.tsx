@@ -8,7 +8,8 @@ import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organis
 import { isTextCodeRequired } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { getTemplateByDirectLinkToken } from '@documenso/lib/server-only/template/get-template-by-direct-link-token';
 import { DocumentAccessAuth, DocumentAuth } from '@documenso/lib/types/document-auth';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import { extractDocumentAuthMethods, isDirectLinkAccountRequired } from '@documenso/lib/utils/document-auth';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { prisma } from '@documenso/prisma';
 import { data } from 'react-router';
 import { match } from 'ts-pattern';
@@ -98,6 +99,14 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
     throw data({ type: 'embed-authentication-required', returnTo: `/embed/direct/${token}` }, { status: 401 });
   }
 
+  // DEV-23388: the direct recipient's own account requirement, which the first gate does not read.
+  if (
+    !user &&
+    isDirectLinkAccountRequired({ documentAuth: template.authOptions, recipientAuth: recipient.authOptions })
+  ) {
+    throw data({ type: 'embed-authentication-required', returnTo: `/embed/direct/${token}` }, { status: 401 });
+  }
+
   const fields = template.fields.filter((field) => field.recipientId === directTemplateRecipientId);
 
   return {
@@ -183,7 +192,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
 
   const isAccessAuthValid = derivedRecipientAccessAuth.every((accesssAuth) =>
     match(accesssAuth)
-      .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
+      .with(DocumentAccessAuth.ACCOUNT, () => isSameEmail(user?.email, recipient.email))
       .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct links
       .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
       .exhaustive(),

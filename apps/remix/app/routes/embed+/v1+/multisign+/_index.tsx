@@ -1,14 +1,17 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
+import { canViewCompletedLink } from '@documenso/lib/server-only/recipient/completed-link-access';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { ZSignDocumentEmbedDataSchema } from '@documenso/lib/types/embed-document-sign-schema';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { Trans } from '@lingui/react/macro';
 import { SigningStatus } from '@prisma/client';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRevalidator } from 'react-router';
 
 import { BrandingLogo } from '~/components/general/branding-logo';
+import { CompletedLinkExpired } from '~/components/general/document/completed-link-expired';
 import { DocumentSigningAuthProvider } from '~/components/general/document-signing/document-signing-auth-provider';
 import { DocumentSigningProvider } from '~/components/general/document-signing/document-signing-provider';
 import { DocumentSigningRecipientProvider } from '~/components/general/document-signing/document-signing-recipient-provider';
@@ -26,7 +29,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const tokens = url.searchParams.getAll('token');
 
-  const envelopes = await Promise.all(
+  const allEnvelopes = await Promise.all(
     tokens.map(async (token) => {
       const document = await getDocumentAndSenderByToken({
         token,
@@ -35,6 +38,18 @@ export async function loader({ request }: Route.LoaderArgs) {
       const recipient = await getRecipientByToken({ token });
 
       return { document, recipient };
+    }),
+  );
+
+  // DEV-15840: same 7-day rule as /sign/<token>/complete. This data carries the qrToken and item
+  // ids that download the signed PDF. Only expired documents are dropped, so a bundle stays signable.
+  const envelopes = allEnvelopes.filter(({ document, recipient }) =>
+    canViewCompletedLink({
+      status: document.status,
+      completedAt: document.completedAt,
+      sessionUser: user,
+      recipientEmail: recipient.email,
+      ownerId: document.userId,
     }),
   );
 
@@ -47,6 +62,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       user,
       hidePoweredBy: false,
       allowWhitelabelling: false,
+      expiredSignInPath:
+        tokens.length > 0 ? `/signin?returnTo=${encodeURIComponent(`${url.pathname}${url.search}`)}` : null,
     });
   }
 
@@ -60,11 +77,13 @@ export async function loader({ request }: Route.LoaderArgs) {
     user,
     hidePoweredBy,
     allowWhitelabelling,
+    expiredSignInPath: null,
   });
 }
 
 export default function MultisignPage() {
-  const { envelopes, user, hidePoweredBy, allowWhitelabelling } = useSuperLoaderData<typeof loader>();
+  const { envelopes, user, hidePoweredBy, allowWhitelabelling, expiredSignInPath } =
+    useSuperLoaderData<typeof loader>();
 
   const revalidator = useRevalidator();
 
@@ -181,7 +200,10 @@ export default function MultisignPage() {
   };
 
   useEffect(() => {
-    if (envelopes.every((envelope) => envelope.recipient.signingStatus !== SigningStatus.NOT_SIGNED)) {
+    if (
+      envelopes.length > 0 &&
+      envelopes.every((envelope) => envelope.recipient.signingStatus !== SigningStatus.NOT_SIGNED)
+    ) {
       onAllDocumentsCompleted();
     }
   }, [envelopes]);
@@ -223,18 +245,22 @@ export default function MultisignPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  if (expiredSignInPath) {
+    return <CompletedLinkExpired signInPath={expiredSignInPath} isSignedIn={!!user} />;
+  }
+
   // If a document is selected, show the signing view
   if (selectedDocument && selectedRecipient) {
     // Determine the full name to use - prioritize embed data, then user name, then recipient name
     const fullNameToUse =
-      embedFullName || (user?.email === selectedRecipient.email ? user?.name : selectedRecipient.name) || '';
+      embedFullName || (isSameEmail(user?.email, selectedRecipient.email) ? user?.name : selectedRecipient.name) || '';
 
     return (
       <div className="p-4">
         <DocumentSigningProvider
           email={selectedRecipient.email}
           fullName={fullNameToUse}
-          signature={user?.email === selectedRecipient.email ? user?.signature : undefined}
+          signature={isSameEmail(user?.email, selectedRecipient.email) ? user?.signature : undefined}
           typedSignatureEnabled={selectedDocument.documentMeta?.typedSignatureEnabled}
           uploadSignatureEnabled={selectedDocument.documentMeta?.uploadSignatureEnabled}
           drawSignatureEnabled={selectedDocument.documentMeta?.drawSignatureEnabled}

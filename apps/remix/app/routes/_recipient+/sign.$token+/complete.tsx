@@ -21,7 +21,7 @@ import { Button } from '@documenso/ui/primitives/button';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
-import { CheckCircle2, Clock8, DownloadIcon, Loader2 } from 'lucide-react';
+import { CheckCircle2, Clock8, DownloadIcon, Loader2, XCircle } from 'lucide-react';
 import { Link, redirect } from 'react-router';
 import { match } from 'ts-pattern';
 
@@ -268,6 +268,14 @@ const CompletedSigningPageView = ({ loaderData }: CompletedSigningPageViewProps)
                   </span>
                 </div>
               ))
+              .with({ status: 'REJECTED' }, () => (
+                <div className="mt-4 flex items-center text-center text-red-600">
+                  <XCircle className="mr-2 h-5 w-5" />
+                  <span className="text-sm">
+                    <Trans>Document rejected</Trans>
+                  </span>
+                </div>
+              ))
               .with({ deletedAt: null }, () => (
                 <div className="mt-4 flex items-center text-center text-blue-600">
                   <Clock8 className="mr-2 h-5 w-5" />
@@ -297,7 +305,7 @@ const CompletedSigningPageView = ({ loaderData }: CompletedSigningPageViewProps)
                   <Trans>All recipients have signed. The signed document can be downloaded here shortly.</Trans>
                 </p>
               ))
-              .with({ status: 'REJECTED', hasEmail: false }, () => (
+              .with({ status: 'REJECTED' }, () => (
                 <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
                   <Trans>This document was rejected, so it will not be completed.</Trans>
                 </p>

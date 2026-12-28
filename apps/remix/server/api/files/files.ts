@@ -2,8 +2,6 @@ import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
-import { canViewCompletedLinkByToken } from '@documenso/lib/server-only/recipient/completed-link-access';
-import { hasTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { getPresignPostUrl } from '@documenso/lib/universal/upload/server-actions';
 import { prisma } from '@documenso/prisma';
@@ -13,7 +11,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
 import type { HonoEnv } from '../../router';
-import { checkEnvelopeFileAccess, handleEnvelopeItemFileRequest } from './files.helpers';
+import { checkEnvelopeFileAccess, checkTokenFileAccess, handleEnvelopeItemFileRequest } from './files.helpers';
 import {
   type TGetPresignedPostUrlResponse,
   ZGetEnvelopeItemFileDownloadRequestParamsSchema,
@@ -180,6 +178,7 @@ export const filesRoute = new Hono<HonoEnv>()
       }
 
       const hasAccess = await checkEnvelopeFileAccess({
+        envelopeId: envelope.id,
         userId,
         teamId: envelope.teamId,
         envelopeType: envelope.type,
@@ -253,6 +252,7 @@ export const filesRoute = new Hono<HonoEnv>()
         }
 
         const hasDownloadAccess = await checkEnvelopeFileAccess({
+          envelopeId: envelope.id,
           userId: session.user.id,
           teamId: envelope.teamId,
           envelopeType: envelope.type,
@@ -306,22 +306,23 @@ export const filesRoute = new Hono<HonoEnv>()
       }
     },
   )
+  .use('/token/:token/*', async (c, next) => {
+    const isQrToken = c.req.param('token')?.startsWith('qr_');
+
+    await next();
+
+    if (!isQrToken) {
+      // A cache must not serve these bytes without rechecking the recipient's access.
+      c.header('Cache-Control', 'private, no-store');
+    }
+  })
   .get(
     '/token/:token/envelopeItem/:envelopeItemId',
     sValidator('param', ZGetEnvelopeItemFileTokenRequestParamsSchema),
     async (c) => {
       const { token, envelopeItemId } = c.req.valid('param');
 
-      // DEV-15772: same 7-day rule as /sign/<token>/complete. QR certificate tokens are unaffected.
-      if (
-        !token.startsWith('qr_') &&
-        !(await canViewCompletedLinkByToken({ token, sessionUser: (await getOptionalSession(c)).user }))
-      ) {
-        return c.json({ error: 'Envelope item not found' }, 404);
-      }
-
-      // DEV-21702: a text-code signer's bytes need the pass from the code step.
-      if (!token.startsWith('qr_') && !(await hasTextCodeAccessByToken({ token }))) {
+      if (!(await checkTokenFileAccess({ token, context: c }))) {
         return c.json({ error: 'Envelope item not found' }, 404);
       }
 
@@ -377,16 +378,7 @@ export const filesRoute = new Hono<HonoEnv>()
     async (c) => {
       const { token, envelopeItemId, version } = c.req.valid('param');
 
-      // DEV-15772: same 7-day rule as /sign/<token>/complete. QR certificate tokens are unaffected.
-      if (
-        !token.startsWith('qr_') &&
-        !(await canViewCompletedLinkByToken({ token, sessionUser: (await getOptionalSession(c)).user }))
-      ) {
-        return c.json({ error: 'Envelope item not found' }, 404);
-      }
-
-      // DEV-21702: a text-code signer's bytes need the pass from the code step.
-      if (!token.startsWith('qr_') && !(await hasTextCodeAccessByToken({ token }))) {
+      if (!(await checkTokenFileAccess({ token, context: c }))) {
         return c.json({ error: 'Envelope item not found' }, 404);
       }
 

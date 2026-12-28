@@ -56,7 +56,7 @@ route.get(
       return c.json({ error: 'Not found' }, 404);
     }
 
-    // Note: We authenticate whether the user can access this in the `getTeamById` below.
+    // Note: We authenticate whether the user can access this in `checkEnvelopeFileAccess` below.
     const envelopeItem = await prisma.envelopeItem.findFirst({
       where: {
         id: envelopeItemId,
@@ -82,6 +82,7 @@ route.get(
 
     // Check whether the user has access to the document.
     const hasAccess = await checkEnvelopeFileAccess({
+      envelopeId: envelopeItem.envelope.id,
       userId,
       teamId: envelopeItem.envelope.teamId,
       envelopeType: envelopeItem.envelope.type,

@@ -138,7 +138,7 @@ test('[DEV-21707]: a V2 envelope signer with no email skips the optional email a
     ((Number(signatureField.height) / 100) * canvasBox.height) / 2;
 
   await canvas.click({ position: { x, y } });
-  await expect(page.getByText('0 Fields Remaining').first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('One step left: press Complete to finish').first()).toBeVisible({ timeout: 10_000 });
 
   await page.getByRole('button', { name: 'Complete' }).filter({ visible: true }).click();
   await expect(page.getByLabel('Your Email (Optional)')).toBeVisible();

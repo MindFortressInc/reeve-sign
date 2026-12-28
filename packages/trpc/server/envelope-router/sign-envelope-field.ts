@@ -1,10 +1,12 @@
 import { isBase64Image } from '@documenso/lib/constants/signatures';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertRecipientAccess } from '@documenso/lib/server-only/document/is-recipient-authorized';
 import { validateFieldAuth } from '@documenso/lib/server-only/document/validate-field-auth';
 import { finalizeFieldFileUpload } from '@documenso/lib/server-only/field/finalize-field-file-upload';
-import { assertTextCodeAccess, assertTextCodeAccessByToken } from '@documenso/lib/server-only/recipient/text-code-pass';
+import { assertTextCodeAccess } from '@documenso/lib/server-only/recipient/text-code-pass';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { parseFileUploadCustomText } from '@documenso/lib/types/field-file-upload';
+import { deleteS3File } from '@documenso/lib/universal/upload/server-actions';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { extractFieldInsertionValues } from '@documenso/lib/utils/envelope-signing';
 import {
@@ -12,7 +14,7 @@ import {
   isFieldVisible,
 } from '@documenso/lib/utils/field-conditions';
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
+import { DocumentStatus, FieldType, Prisma, RecipientRole, SigningStatus } from '@prisma/client';
 import { match } from 'ts-pattern';
 
 import { procedure } from '../trpc';
@@ -36,6 +38,9 @@ export const signEnvelopeFieldRoute = procedure
       where: {
         token,
       },
+      include: {
+        envelope: { select: { authOptions: true } },
+      },
     });
 
     if (!recipient) {
@@ -43,7 +48,12 @@ export const signEnvelopeFieldRoute = procedure
     }
 
     // DEV-21702: a text-code signer signs only from the browser that proved the code.
-    await assertTextCodeAccessByToken({ token });
+    assertTextCodeAccess({ documentAuthOptions: recipient.envelope.authOptions, recipient });
+    await assertRecipientAccess({
+      documentAuthOptions: recipient.envelope.authOptions,
+      recipient,
+      userId: user?.id,
+    });
 
     // This initial lookup is for ROUTING only (which envelope to lock, whether
     // this recipient is even allowed to touch this field at all). Every
@@ -125,12 +135,31 @@ export const signEnvelopeFieldRoute = procedure
 
     const assistant = recipient.role === RecipientRole.ASSISTANT ? recipient : undefined;
 
+    let finalizedFileUploadKey: string | undefined;
+    let isCommitPending = false;
+
+    const deleteFinalizedFileUpload = async (err: unknown): Promise<never> => {
+      // A lost COMMIT acknowledgement can leave a field referencing the upload.
+      // Prisma's explicit expiry error means the transaction closed before COMMIT.
+      const isExpiredBeforeCommit =
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2028' &&
+        typeof err.meta?.error === 'string' &&
+        err.meta.error.startsWith('Transaction already closed: A commit cannot be executed on an expired transaction.');
+
+      if (finalizedFileUploadKey && (!isCommitPending || isExpiredBeforeCommit)) {
+        await deleteS3File(finalizedFileUploadKey).catch(() => undefined);
+      }
+
+      throw err;
+    };
+
     // Extended transaction timeout: FILE_UPLOAD finalization does real S3 I/O
     // (see below) and must run inside the SAME lock as the rest of this
     // route's validation for that field-type check to actually close the race
     // — Prisma's default interactive-transaction timeout (5s) could otherwise
     // abort a legitimate slow upload finalization.
-    return await prisma.$transaction(
+    const transaction = prisma.$transaction(
       async (tx) => {
         // Take an exclusive lock on the envelope row before reading anything
         // that this write's condition checks depend on. `complete-document-with-token.ts`
@@ -182,13 +211,19 @@ export const signEnvelopeFieldRoute = procedure
 
         const freshRecipient = await tx.recipient.findUniqueOrThrow({
           where: { id: recipient.id },
-          select: { signingStatus: true, authOptions: true },
+          select: { signingStatus: true, authOptions: true, email: true },
         });
 
         // DEV-21702: re-check the text code against the policy read under the lock.
         assertTextCodeAccess({
           documentAuthOptions: freshEnvelope.authOptions,
           recipient: { ...recipient, authOptions: freshRecipient.authOptions },
+        });
+        await assertRecipientAccess({
+          documentAuthOptions: freshEnvelope.authOptions,
+          recipient: { ...recipient, email: freshRecipient.email, authOptions: freshRecipient.authOptions },
+          userId: user?.id,
+          database: tx,
         });
 
         const freshEnvelopeFields = await tx.field.findMany({ where: { envelopeId: envelope.id } });
@@ -281,12 +316,11 @@ export const signEnvelopeFieldRoute = procedure
 
         // Visibility and checkbox-consent checks are pure and read-only (no
         // I/O) — deliberately run BEFORE the FILE_UPLOAD block below, which
-        // does real S3 side effects. `finalizeFieldFileUpload` cannot be
-        // undone by a later failure in this transaction (its own cleanup only
-        // covers failures inside itself), so anything that can reject this
-        // request must be checked first, or a rejection after it would leave
-        // a finalized S3 object with no Field reference once the DB
-        // transaction rolls back.
+        // does real S3 side effects. `finalizeFieldFileUpload` consumes the tmp
+        // object, and a later failure only deletes the finalized copy
+        // (`deleteFinalizedFileUpload`), so anything that can reject this
+        // request must be checked first, or a rejection after it would force
+        // the recipient to redo the upload.
         const signedRecipientIds = new Set(
           (
             await tx.recipient.findMany({
@@ -335,8 +369,7 @@ export const signEnvelopeFieldRoute = procedure
         //
         // This must also run AFTER validateFieldAuth: finalizing copies the tmp
         // object to its final key and deletes the tmp object, so running it
-        // before an auth failure would leave an orphaned final object with no
-        // Field row, forcing the recipient to redo the upload.
+        // before an auth failure would force the recipient to redo the upload.
         if (freshField.type === FieldType.FILE_UPLOAD && insertionValues.inserted) {
           const submittedUpload = parseFileUploadCustomText(insertionValues.customText);
 
@@ -354,6 +387,8 @@ export const signEnvelopeFieldRoute = procedure
             claimedSize: submittedUpload.size,
             claimedMimeType: submittedUpload.mimeType,
           });
+
+          finalizedFileUploadKey = parseFileUploadCustomText(insertionValues.customText)?.key;
         }
 
         let signatureImageAsBase64 = null;
@@ -498,10 +533,14 @@ export const signEnvelopeFieldRoute = procedure
           }),
         });
 
+        isCommitPending = true;
+
         return {
           signedField: updatedField,
         };
       },
       { timeout: 20000 },
     );
+
+    return await transaction.catch(deleteFinalizedFileUpload);
   });

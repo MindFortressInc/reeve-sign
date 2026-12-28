@@ -13,6 +13,7 @@ import { BrandingLogo } from '../branding-logo';
 import EnvelopeSignerForm from '../envelope-signing/envelope-signer-form';
 import { EnvelopeSignerCompleteDialog } from '../envelope-signing/envelope-signing-complete-dialog';
 import { useInsertAdoptedSignature } from '../envelope-signing/use-insert-adopted-signature';
+import { DocumentSigningOneStepLeftText } from './document-signing-one-step-left';
 import { useRequiredEnvelopeSigningContext } from './envelope-signing-provider';
 
 export const DocumentSigningMobileWidget = () => {
@@ -70,8 +71,9 @@ export const DocumentSigningMobileWidget = () => {
                     {recipientFieldsRemaining.length === 0 ? (
                       match(recipient.role)
                         .with(RecipientRole.VIEWER, () => <Trans>Please mark as viewed to complete</Trans>)
-                        .with(RecipientRole.SIGNER, () => <Trans>Please complete the document once reviewed</Trans>)
-                        .with(RecipientRole.APPROVER, () => <Trans>Please complete the document once reviewed</Trans>)
+                        .with(RecipientRole.SIGNER, RecipientRole.APPROVER, (role) => (
+                          <DocumentSigningOneStepLeftText role={role} />
+                        ))
                         .with(RecipientRole.ASSISTANT, () => <Trans>Please complete the document once reviewed</Trans>)
                         .otherwise(() => null)
                     ) : (

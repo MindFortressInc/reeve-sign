@@ -3,6 +3,7 @@ import type { TDocumentMany as TDocumentRow } from '@documenso/lib/types/documen
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { findRecipientByEmail } from '@documenso/lib/utils/recipients';
+import { isSameEmail } from '@documenso/lib/utils/same-email';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import { DocumentShareButton } from '@documenso/ui/components/document/document-share-button';
@@ -73,6 +74,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
   // const isSigned = recipient?.signingStatus === SigningStatus.SIGNED;
   const isCurrentTeamDocument = team && row.team?.url === team.url;
   const canManageDocument = Boolean(isOwner || isCurrentTeamDocument);
+  const ownRecipient = row.recipients.find((item) => isSameEmail(item.email, user.email));
 
   const { canTitleBeChanged } = getEnvelopeItemPermissions(
     {
@@ -148,7 +150,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
           envelopeId={row.envelopeId}
           envelopeStatus={row.status}
           isLegacy={row.internalVersion === 1}
-          token={canManageDocument ? undefined : recipient?.token}
+          token={canManageDocument ? undefined : (ownRecipient ?? recipient)?.token}
           trigger={
             <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
               <div>

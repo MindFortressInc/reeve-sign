@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import type { Envelope, Recipient } from '@prisma/client';
+import type { Envelope, Prisma, Recipient } from '@prisma/client';
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { match } from 'ts-pattern';
@@ -9,6 +9,7 @@ import { DocumentAuth } from '../../types/document-auth';
 import type { TAuthenticationResponseJSONSchema } from '../../types/webauthn';
 import { getAuthenticatorOptions } from '../../utils/authenticator';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { isBlankEmail } from '../../utils/same-email';
 import { validateTwoFactorTokenFromEmail } from '../2fa/email/validate-2fa-token-from-email';
 import { verifyTwoFactorAuthenticationToken } from '../2fa/verify-2fa-token';
 import { verifyPassword } from '../2fa/verify-password';
@@ -19,6 +20,7 @@ type IsRecipientAuthorizedOptions = {
   type: 'ACCESS' | 'ACCESS_2FA' | 'ACTION';
   documentAuthOptions: Envelope['authOptions'];
   recipient: Pick<Recipient, 'authOptions' | 'email' | 'envelopeId' | 'id' | 'token'>;
+  database?: Pick<Prisma.TransactionClient, 'user'>;
 
   /**
    * The ID of the user who initiated the request.
@@ -34,17 +36,6 @@ type IsRecipientAuthorizedOptions = {
   authOptions?: TDocumentAuthMethods;
 };
 
-const getUserByEmail = async (email: string) => {
-  return await prisma.user.findFirst({
-    where: {
-      email,
-    },
-    select: {
-      id: true,
-    },
-  });
-};
-
 /**
  * Whether the recipient is authorized to perform the requested operation on a
  * document, given the provided auth options.
@@ -55,6 +46,7 @@ export const isRecipientAuthorized = async ({
   type,
   documentAuthOptions,
   recipient,
+  database = prisma,
   userId,
   authOptions,
 }: IsRecipientAuthorizedOptions): Promise<boolean> => {
@@ -115,11 +107,15 @@ export const isRecipientAuthorized = async ({
   // ACCOUNT and the email TWO_FACTOR_AUTH method are already bound to
   // recipient.email; bind these the same way before checking the secret.
   const isUserBoundToRecipient = async () => {
-    if (!userId) {
+    // A recipient with no email has no account, even if some user's email is blank too.
+    if (!userId || isBlankEmail(recipient.email)) {
       return false;
     }
 
-    const recipientUser = await getUserByEmail(recipient.email);
+    const recipientUser = await database.user.findFirst({
+      where: { email: recipient.email },
+      select: { id: true },
+    });
 
     return !!recipientUser && recipientUser.id === userId;
   };
@@ -199,12 +195,12 @@ export const isRecipientAuthorized = async ({
 /**
  * Throws UNAUTHORIZED unless the recipient's access auth holds for this request.
  *
- * The signing page checks this before it renders, but completing and rejecting
- * are callable with the signing token alone. 2FA is not asserted here: its code
- * is checked at completion (`ACCESS_2FA`).
+ * The signing page checks this before it renders, but signing or clearing a
+ * field, completing and rejecting are callable with the signing token alone. 2FA
+ * is not asserted here: its code is checked at completion (`ACCESS_2FA`).
  */
 export const assertRecipientAccess = async (
-  options: Pick<IsRecipientAuthorizedOptions, 'documentAuthOptions' | 'recipient' | 'userId'>,
+  options: Pick<IsRecipientAuthorizedOptions, 'documentAuthOptions' | 'recipient' | 'userId' | 'database'>,
 ) => {
   if (!(await isRecipientAuthorized({ type: 'ACCESS', ...options }))) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {

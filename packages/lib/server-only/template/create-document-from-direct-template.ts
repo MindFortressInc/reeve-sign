@@ -38,6 +38,7 @@ import {
   createDocumentAuthOptions,
   createRecipientAuthOptions,
   extractDocumentAuthMethods,
+  isDirectLinkAccountRequired,
 } from '../../utils/document-auth';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import {
@@ -49,6 +50,7 @@ import {
   remapFieldConditionReferences,
 } from '../../utils/field-conditions';
 import { assertFieldTypeSupportedByEnvelope } from '../../utils/fields';
+import { isSameEmail } from '../../utils/same-email';
 import { sendDocument } from '../document/send-document';
 import { validateFieldAuth } from '../document/validate-field-auth';
 import { incrementDocumentId } from '../envelope/increment-id';
@@ -272,13 +274,21 @@ export const createDocumentFromDirectTemplate = async ({
 
   // Ensure typesafety when we add more options.
   const isAccessAuthValid = match(derivedRecipientAccessAuth.at(0))
-    .with(DocumentAccessAuth.ACCOUNT, () => user && user?.email === directRecipientEmail)
+    .with(DocumentAccessAuth.ACCOUNT, () => isSameEmail(user?.email, directRecipientEmail))
     .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct templates
     .with(DocumentAuth.SMS_CODE, () => false) // DEV-21702: direct templates have no stored phone
     .with(undefined, () => true)
     .exhaustive();
 
-  if (!isAccessAuthValid) {
+  // DEV-23388: the direct recipient's own account requirement, which the gate above does not read.
+  const isAccountValid =
+    isSameEmail(user?.email, directRecipientEmail) ||
+    !isDirectLinkAccountRequired({
+      documentAuth: directTemplateEnvelope.authOptions,
+      recipientAuth: directTemplateRecipient.authOptions,
+    });
+
+  if (!isAccessAuthValid || !isAccountValid) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, { message: 'You must be logged in' });
   }
 

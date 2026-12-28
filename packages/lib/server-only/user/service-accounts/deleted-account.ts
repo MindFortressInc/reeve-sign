@@ -5,9 +5,10 @@ const LEGACY_DELETED_ACCOUNT_EMAIL = 'deleted-account@documenso.com';
 export const deletedServiceAccountEmail = () => {
   try {
     // eslint-disable-next-line turbo/no-undeclared-env-vars
-    if (process.env.NEXT_PRIVATE_DELETED_SERVICE_ACCOUNT_EMAIL) {
-      // eslint-disable-next-line turbo/no-undeclared-env-vars
-      return process.env.NEXT_PRIVATE_DELETED_SERVICE_ACCOUNT_EMAIL;
+    const email = process.env.NEXT_PRIVATE_DELETED_SERVICE_ACCOUNT_EMAIL;
+
+    if (email?.trim()) {
+      return email;
     }
 
     const { hostname } = new URL(process.env.NEXT_PUBLIC_WEBAPP_URL || 'http://localhost:3000');
