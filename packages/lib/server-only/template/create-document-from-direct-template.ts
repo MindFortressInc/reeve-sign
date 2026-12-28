@@ -49,6 +49,7 @@ import {
   isFieldVisible,
   remapFieldConditionReferences,
 } from '../../utils/field-conditions';
+import { assertFieldTypeSupportedByEnvelope } from '../../utils/fields';
 import { isSameEmail } from '../../utils/same-email';
 import { sendDocument } from '../document/send-document';
 import { validateFieldAuth } from '../document/validate-field-auth';
@@ -327,6 +328,12 @@ export const createDocumentFromDirectTemplate = async ({
     // Include if it's required or has a signed value
     return isRequiredField(templateField) || signedFieldValue !== undefined;
   });
+
+  const fieldsToCopy = nonDirectTemplateRecipients.flatMap((recipient) => recipient.fields);
+
+  for (const field of [...fieldsToProcess, ...fieldsToCopy]) {
+    assertFieldTypeSupportedByEnvelope(field.type, directTemplateEnvelope.internalVersion);
+  }
 
   const createDirectRecipientFieldArgs = await Promise.all(
     fieldsToProcess.map(async (templateField): Promise<DirectRecipientFieldArgs> => {

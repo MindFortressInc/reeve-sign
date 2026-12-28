@@ -3,6 +3,7 @@ import type { I18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { type Envelope, type Field, FieldType } from '@prisma/client';
 
+import { AppError, AppErrorCode } from '../errors/app-error';
 import { extractLegacyIds } from '../universal/id';
 
 /**
@@ -95,6 +96,18 @@ export const mapFieldToLegacyField = (field: Field, envelope: Pick<Envelope, 'ty
     ...field,
     ...legacyId,
   };
+};
+
+/**
+ * FILE_UPLOAD fields are only rendered by the V2 signing views, so a V1 envelope
+ * must never hold one: its signer would never see or be able to complete it.
+ */
+export const assertFieldTypeSupportedByEnvelope = (type: FieldType, internalVersion: number) => {
+  if (type === FieldType.FILE_UPLOAD && internalVersion !== 2) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'FILE_UPLOAD fields are only supported for V2 envelopes',
+    });
+  }
 };
 
 export const parseCheckboxCustomText = (customText: string): number[] => {

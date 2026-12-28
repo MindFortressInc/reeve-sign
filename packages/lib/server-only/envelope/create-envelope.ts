@@ -35,6 +35,7 @@ import { getFileServerSide } from '../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../universal/upload/put-file.server';
 import { extractDerivedDocumentMeta } from '../../utils/document';
 import { createDocumentAuthOptions, createRecipientAuthOptions } from '../../utils/document-auth';
+import { assertFieldTypeSupportedByEnvelope } from '../../utils/fields';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
 import { getTeamSettings } from '../team/get-team-settings';
@@ -209,6 +210,10 @@ export const createEnvelope = async ({
     throw new AppError(AppErrorCode.INVALID_BODY, {
       message: 'Envelope items must have exactly 1 item for version 1',
     });
+  }
+
+  for (const field of (data.recipients ?? []).flatMap((recipient) => recipient.fields ?? [])) {
+    assertFieldTypeSupportedByEnvelope(field.type, internalVersion);
   }
 
   let envelopeItems = data.envelopeItems;

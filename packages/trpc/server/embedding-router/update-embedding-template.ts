@@ -1,8 +1,10 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { updateEnvelope } from '@documenso/lib/server-only/envelope/update-envelope';
+import { assertEmbeddingFieldTypes } from '@documenso/lib/server-only/field/assert-embedding-field-types';
 import { setFieldsForTemplate } from '@documenso/lib/server-only/field/set-fields-for-template';
 import { setTemplateRecipients } from '@documenso/lib/server-only/recipient/set-template-recipients';
+import { EnvelopeType } from '@prisma/client';
 
 import { procedure } from '../trpc';
 import {
@@ -38,6 +40,14 @@ export const updateEmbeddingTemplateRoute = procedure
       });
 
       const { templateId, title, externalId, recipients, meta } = input;
+
+      await assertEmbeddingFieldTypes({
+        id: { type: 'templateId', id: templateId },
+        type: EnvelopeType.TEMPLATE,
+        userId: apiToken.userId,
+        teamId: apiToken.teamId,
+        recipients,
+      });
 
       await updateEnvelope({
         id: {

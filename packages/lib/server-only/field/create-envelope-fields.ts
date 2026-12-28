@@ -11,7 +11,7 @@ import { EnvelopeType } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { extractFieldCondition, validateFieldConditionRef } from '../../utils/field-conditions';
-import { mapFieldToLegacyField } from '../../utils/fields';
+import { assertFieldTypeSupportedByEnvelope, mapFieldToLegacyField } from '../../utils/fields';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { type BoundingBox, whiteoutRegions } from '../pdf/auto-place-fields';
@@ -106,6 +106,10 @@ export const createEnvelopeFields = async ({
     throw new AppError(AppErrorCode.NOT_FOUND, {
       message: 'Envelope item not found',
     });
+  }
+
+  for (const field of fields) {
+    assertFieldTypeSupportedByEnvelope(field.type, envelope.internalVersion);
   }
 
   const hasPlaceholderFields = fields.some((field) => isPlaceholderPosition(field));

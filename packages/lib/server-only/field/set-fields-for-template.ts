@@ -19,7 +19,7 @@ import { EnvelopeType, FieldType, SigningStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { resolveBulkFieldConditions } from '../../utils/field-conditions';
-import { mapFieldToLegacyField } from '../../utils/fields';
+import { assertFieldTypeSupportedByEnvelope, mapFieldToLegacyField } from '../../utils/fields';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
 export type SetFieldsForTemplateOptions = {
@@ -111,6 +111,10 @@ export const setFieldsForTemplate = async ({ userId, teamId, id, fields }: SetFi
           throw new AppError(AppErrorCode.INVALID_REQUEST, {
             message: `Recipient not found for field ${field.id}`,
           });
+        }
+
+        if (!existing || existing.type !== field.type || existing.envelopeItemId !== field.envelopeItemId) {
+          assertFieldTypeSupportedByEnvelope(field.type, freshEnvelope.internalVersion);
         }
 
         return {

@@ -6,6 +6,7 @@ import { UNSAFE_createEnvelopeItems } from '@documenso/lib/server-only/envelope-
 import { UNSAFE_deleteEnvelopeItem } from '@documenso/lib/server-only/envelope-item/delete-envelope-item';
 import { UNSAFE_replaceEnvelopeItemPdf } from '@documenso/lib/server-only/envelope-item/replace-envelope-item-pdf';
 import { UNSAFE_updateEnvelopeItems } from '@documenso/lib/server-only/envelope-item/update-envelope-items';
+import { assertEmbeddingFieldTypes } from '@documenso/lib/server-only/field/assert-embedding-field-types';
 import { setFieldsForDocument } from '@documenso/lib/server-only/field/set-fields-for-document';
 import { setFieldsForTemplate } from '@documenso/lib/server-only/field/set-fields-for-template';
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
@@ -218,6 +219,19 @@ export const updateEmbeddingEnvelopeRoute = procedure
           message: 'Envelope item title is not editable',
         });
       }
+    }
+
+    if (envelope.internalVersion !== 2) {
+      await assertEmbeddingFieldTypes({
+        id: { type: 'envelopeId', id: envelopeId },
+        userId: apiToken.userId,
+        teamId: apiToken.teamId,
+        recipients: data.recipients,
+        removedOrReplacedItemIds: [
+          ...envelopeItemIdsToDelete,
+          ...envelopeItemsToReplace.map((item) => item.envelopeItemId),
+        ],
+      });
     }
 
     if (envelopeItemIdsToDelete.length > 0) {

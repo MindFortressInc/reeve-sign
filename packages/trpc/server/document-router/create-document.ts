@@ -6,6 +6,7 @@ import { insertFormValuesInPdf } from '@documenso/lib/server-only/pdf/insert-for
 import { resolveOnBehalfOfUserId } from '@documenso/lib/server-only/reeve-admin/resolve-on-behalf-of-user';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
+import { assertFieldTypeSupportedByEnvelope } from '@documenso/lib/utils/fields';
 import { EnvelopeType } from '@prisma/client';
 
 import { authenticatedProcedure } from '../trpc';
@@ -41,6 +42,10 @@ export const createDocumentRoute = authenticatedProcedure
     // of its team (403 otherwise), resolved before anything is stored.
     const onBehalfOfUserId =
       ctx.metadata.auth === 'api' ? await resolveOnBehalfOfUserId({ headers: ctx.req.headers, teamId }) : null;
+
+    for (const field of (recipients ?? []).flatMap((recipient) => recipient.fields ?? [])) {
+      assertFieldTypeSupportedByEnvelope(field.type, 1);
+    }
 
     let pdf = await convertToPdf(file, ctx.logger);
 

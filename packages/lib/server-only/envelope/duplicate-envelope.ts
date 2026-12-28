@@ -9,6 +9,7 @@ import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../
 import { nanoid, prefixedId } from '../../universal/id';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { remapFieldConditionReferences } from '../../utils/field-conditions';
+import { assertFieldTypeSupportedByEnvelope } from '../../utils/fields';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
@@ -81,6 +82,12 @@ export const duplicateEnvelope = async ({ id, userId, teamId, overrides }: Dupli
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: 'Only documents can be saved as templates',
     });
+  }
+
+  if (includeRecipients && includeFields) {
+    for (const field of envelope.recipients.flatMap((recipient) => recipient.fields)) {
+      assertFieldTypeSupportedByEnvelope(field.type, envelope.internalVersion);
+    }
   }
 
   const targetType = duplicateAsTemplate ? EnvelopeType.TEMPLATE : envelope.type;

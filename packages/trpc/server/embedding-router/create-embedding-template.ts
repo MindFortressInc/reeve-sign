@@ -2,6 +2,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import { assertFieldTypeSupportedByEnvelope } from '@documenso/lib/utils/fields';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
 
@@ -30,6 +31,10 @@ export const createEmbeddingTemplateRoute = procedure
       const apiToken = await verifyEmbeddingPresignToken({ token: presignToken });
 
       const { title, documentDataId, recipients, meta } = input;
+
+      for (const field of recipients.flatMap((recipient) => recipient.fields ?? [])) {
+        assertFieldTypeSupportedByEnvelope(field.type, 1);
+      }
 
       // First create the template
       const template = await createEnvelope({
