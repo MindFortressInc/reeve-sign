@@ -45,6 +45,9 @@ jobs:
       - name: Run lib tests
         run: npm run test --workspace=@documenso/lib
 
+      - name: Run tRPC embedding tests
+        run: npm run test --workspace=@documenso/trpc -- update-embedding-require-scope
+
   build_app:
     name: Build App
     runs-on: ubuntu-24.04
