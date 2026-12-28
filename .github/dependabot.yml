@@ -1,22 +1,38 @@
 version: 2
 
+# Security updates only: `open-pull-requests-limit: 0` keeps routine version updates off, and each
+# group collects its ecosystem's security updates into one pull request. Do not add `target-branch`,
+# not even for `main`: GitHub then stops applying these options to security updates.
 updates:
   - package-ecosystem: 'github-actions'
-    directory: '/'
+    directories:
+      - '/'
+      - '/.github/actions/*'
     schedule:
       interval: 'weekly'
-    target-branch: 'main'
     labels:
       - 'ci dependencies'
       - 'ci'
     open-pull-requests-limit: 0
+    groups:
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - '*'
 
   - package-ecosystem: 'npm'
-    directory: '/apps/web'
+    directories:
+      - '/'
+      - '/apps/*'
+      - '/packages/*'
     schedule:
       interval: 'weekly'
-    target-branch: 'main'
     labels:
       - 'npm dependencies'
       - 'frontend'
     open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - '*'
