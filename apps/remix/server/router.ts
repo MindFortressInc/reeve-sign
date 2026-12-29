@@ -44,8 +44,8 @@ initServerSentry();
 // Re-export so the rollup build (entry: server/router.ts) bundles these files.
 // server/main.js imports them from the rolled-up output to wire them into the
 // React Router adapter.
-export { getAllowedActionOrigins } from './allowed-action-origins';
 export { getLoadContext } from './load-context';
+export { withAllowedActionOrigins } from './server-build';
 
 export interface HonoEnv {
   Variables: RequestIdVariables & {

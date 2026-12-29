@@ -9,9 +9,9 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import handle from 'hono-react-router-adapter/node';
-import { getAllowedActionOrigins } from './hono/server/allowed-action-origins.js';
 import { getLoadContext } from './hono/server/load-context.js';
 import server from './hono/server/router.js';
+import { withAllowedActionOrigins } from './hono/server/server-build.js';
 import * as build from './index.js';
 
 // Sentry (DEV-2839) is initialized inside `server/router.ts` (no-op when
@@ -36,7 +36,7 @@ server.use(
   }),
 );
 
-const handler = handle({ ...build, allowedActionOrigins: getAllowedActionOrigins() }, server, { getLoadContext });
+const handler = handle(withAllowedActionOrigins(build), server, { getLoadContext });
 
 const port = parseInt(process.env.PORT || '3000', 10);
 
