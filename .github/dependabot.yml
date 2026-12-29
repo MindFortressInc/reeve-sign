@@ -2,8 +2,9 @@ version: 2
 
 # Security updates only: `open-pull-requests-limit: 0` keeps routine version updates off, and each
 # group collects its ecosystem's minor and patch security updates into one pull request. A major one
-# gets its own, so it cannot hold up the rest. Do not add `target-branch`, not even for `main`:
-# GitHub then stops applying these options to security updates.
+# gets its own, so it cannot hold up the rest. While a grouped PR is open, Dependabot may open no PR
+# for a major (dependabot-core #14202), so merge grouped PRs quickly. Do not add `target-branch`,
+# not even for `main`: GitHub then stops applying these options to security updates.
 updates:
   - package-ecosystem: 'github-actions'
     directories:
