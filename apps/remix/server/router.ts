@@ -41,10 +41,11 @@ import { reactRouterTrpcServer } from './trpc/hono-trpc-remix';
 // rationale.
 initServerSentry();
 
-// Re-export so the rollup build (entry: server/router.ts) bundles
-// load-context.ts. server/main.js imports getLoadContext from the rolled-up
-// output to wire it into the React Router adapter.
+// Re-export so the rollup build (entry: server/router.ts) bundles these files.
+// server/main.js imports them from the rolled-up output to wire them into the
+// React Router adapter.
 export { getLoadContext } from './load-context';
+export { withAllowedActionOrigins } from './server-build';
 
 export interface HonoEnv {
   Variables: RequestIdVariables & {
