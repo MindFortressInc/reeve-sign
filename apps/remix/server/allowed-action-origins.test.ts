@@ -1,7 +1,7 @@
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAllowedActionOrigins } from './allowed-action-origins';
+import { withAllowedActionOrigins } from './server-build';
 
 /**
  * nginx ends TLS and proxies plain http with the public `Host`, so `request.url`
@@ -16,11 +16,10 @@ const postForm = async (path: string, origin: string) => {
     ssr: true,
     prerender: [],
     routeDiscovery: { mode: 'initial' },
-    allowedActionOrigins: getAllowedActionOrigins(),
   } as unknown as ServerBuild;
 
   const response = await createRequestHandler(
-    build,
+    withAllowedActionOrigins(build),
     'production',
   )(
     new Request(`http://sign.example.com${path}`, {
@@ -33,7 +32,7 @@ const postForm = async (path: string, origin: string) => {
   return response.status;
 };
 
-describe('getAllowedActionOrigins', () => {
+describe('withAllowedActionOrigins', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_WEBAPP_URL', 'https://sign.example.com');
     vi.spyOn(console, 'error').mockImplementation(() => {});
