@@ -5,6 +5,7 @@ import { FieldType } from '@prisma/client';
 
 import { assertFullyOnScreen } from '../fixtures/mobile-signature';
 
+const VIEWPORT = { width: 375, height: 812 };
 const LONG_TITLE = `${'Client_Intake_and_Waiver_'.repeat(4).slice(0, 96)}.pdf`;
 
 test('[DEV-23801]: the "Are you sure?" pop-up fits on screen when the document has a long name without spaces', async ({
@@ -22,6 +23,7 @@ test('[DEV-23801]: the "Are you sure?" pop-up fits on screen when the document h
     teamId: team.id,
   });
 
+  await page.setViewportSize(VIEWPORT);
   await page.goto(`/sign/${recipients[0].token}`);
 
   const dialog = page.getByRole('dialog');
@@ -35,8 +37,6 @@ test('[DEV-23801]: the "Are you sure?" pop-up fits on screen when the document h
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 
-  const viewport = page.viewportSize();
-
   const parts = {
     heading: dialog.getByRole('heading', { name: 'Are you sure?' }),
     'document name': dialog.getByText(LONG_TITLE),
@@ -49,10 +49,14 @@ test('[DEV-23801]: the "Are you sure?" pop-up fits on screen when the document h
 
     const box = await part.boundingBox();
 
-    if (!box || !viewport) {
+    if (!box) {
       throw new Error(`${label} could not be measured`);
     }
 
-    assertFullyOnScreen(box, viewport, label);
+    assertFullyOnScreen(box, VIEWPORT, label);
   }
+
+  // The box can fit while the text inside it spills out.
+  const isNameContained = await parts['document name'].evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(isNameContained).toBe(true);
 });
