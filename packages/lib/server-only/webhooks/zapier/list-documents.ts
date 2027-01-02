@@ -64,7 +64,6 @@ export const listDocumentsHandler = async (req: Request) => {
           templateId: null,
           email: recipient.email,
           name: recipient.name,
-          token: recipient.token,
           documentDeletedAt: recipient.documentDeletedAt,
           expired: recipient.expired, // !: deprecated Not in use. To be removed in a future migration.
           expiresAt: recipient.expiresAt,

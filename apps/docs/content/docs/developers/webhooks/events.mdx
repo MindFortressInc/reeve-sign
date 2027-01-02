@@ -81,7 +81,6 @@ All webhook events share a common structure:
 | `templateId`           | number?   | Template ID if created from a template     |
 | `email`                | string    | Recipient email address                    |
 | `name`                 | string    | Recipient name                             |
-| `token`                | string    | Unique signing token                       |
 | `documentDeletedAt`    | datetime? | When the recipient hid the document        |
 | `expiresAt`            | datetime? | When the recipient's signing link expires  |
 | `expirationNotifiedAt` | datetime? | When the expiration notification was sent  |
@@ -93,6 +92,8 @@ All webhook events share a common structure:
 | `signingStatus`        | string    | `NOT_SIGNED`, `SIGNED`, or `REJECTED`      |
 | `sendStatus`           | string    | `NOT_SENT` or `SENT`                       |
 | `rejectionReason`      | string?   | Reason if recipient rejected               |
+
+Webhooks never include a recipient's signing token, because anyone who has it can sign as that recipient. When you need the token, read it from the [API](/docs/developers/api/recipients).
 
 ---
 
@@ -149,7 +150,6 @@ Triggered when a new document is created.
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "vbT8hi3jKQmrFP_LN1WcS",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -170,7 +170,6 @@ Triggered when a new document is created.
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "vbT8hi3jKQmrFP_LN1WcS",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -241,7 +240,6 @@ The document status changes to `PENDING` and recipients have `sendStatus: "SENT"
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "vbT8hi3jKQmrFP_LN1WcS",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -262,7 +260,6 @@ The document status changes to `PENDING` and recipients have `sendStatus: "SENT"
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "vbT8hi3jKQmrFP_LN1WcS",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -433,7 +430,6 @@ The document status changes to `COMPLETED` and `completedAt` is set.
         "templateId": null,
         "email": "reviewer@example.com",
         "name": "Jane Smith",
-        "token": "vbT8hi3jKQmrFP_LN1WcS",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -455,7 +451,6 @@ The document status changes to `COMPLETED` and `completedAt` is set.
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "HkrptwS42ZBXdRKj1TyUo",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -479,7 +474,6 @@ The document status changes to `COMPLETED` and `completedAt` is set.
         "templateId": null,
         "email": "reviewer@example.com",
         "name": "Jane Smith",
-        "token": "vbT8hi3jKQmrFP_LN1WcS",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -501,7 +495,6 @@ The document status changes to `COMPLETED` and `completedAt` is set.
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "HkrptwS42ZBXdRKj1TyUo",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -610,7 +603,6 @@ This event is **not** triggered when a recipient hides a document from their inb
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "XkKx1HCs6Znm2UBJA2j6o",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
@@ -631,7 +623,6 @@ This event is **not** triggered when a recipient hides a document from their inb
         "templateId": null,
         "email": "signer@example.com",
         "name": "John Doe",
-        "token": "XkKx1HCs6Znm2UBJA2j6o",
         "documentDeletedAt": null,
         "expiresAt": null,
         "expirationNotifiedAt": null,
