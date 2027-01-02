@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import type { Prisma } from '@prisma/client';
 import { WebhookCallStatus } from '@prisma/client';
 
+import { stripWebhookRecipientTokens } from '../../../types/webhook-payload';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TExecuteWebhookJobDefinition } from './execute-webhook';
 
@@ -25,7 +26,7 @@ export const run = async ({ payload, io: _io }: { payload: TExecuteWebhookJobDef
 
   const payloadData = {
     event,
-    payload: data,
+    payload: stripWebhookRecipientTokens(data),
     createdAt: new Date().toISOString(),
     webhookEndpoint: url,
   };

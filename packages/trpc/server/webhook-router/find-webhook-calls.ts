@@ -1,6 +1,7 @@
 import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
+import { stripWebhookRecipientTokens } from '@documenso/lib/types/webhook-payload';
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 import type { Prisma, WebhookCallStatus, WebhookTriggerEvents } from '@prisma/client';
@@ -78,7 +79,7 @@ export const findWebhookCalls = async ({
         : undefined,
   };
 
-  const [data, count] = await Promise.all([
+  const [webhookCalls, count] = await Promise.all([
     prisma.webhookCall.findMany({
       where: whereClause,
       skip: Math.max(page - 1, 0) * perPage,
@@ -91,6 +92,11 @@ export const findWebhookCalls = async ({
       where: whereClause,
     }),
   ]);
+
+  const data = webhookCalls.map((webhookCall) => ({
+    ...webhookCall,
+    requestBody: stripWebhookRecipientTokens(webhookCall.requestBody),
+  }));
 
   return {
     data,
