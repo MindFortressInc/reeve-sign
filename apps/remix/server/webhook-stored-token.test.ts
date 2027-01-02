@@ -4,14 +4,12 @@ import { createCallerFactory, router } from '@documenso/trpc/server/trpc';
 import { findWebhookCallsRoute } from '@documenso/trpc/server/webhook-router/find-webhook-calls';
 import { resendWebhookCallRoute } from '@documenso/trpc/server/webhook-router/resend-webhook-call';
 import { WebhookTriggerEvents } from '@prisma/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /**
  * DEV-23877: deliveries stored before signing tokens left the webhook payload
  * still hold them. Neither the webhook log nor a resend may hand them out.
  */
-
-const { storedCall } = vi.hoisted(() => ({ storedCall: vi.fn() }));
 
 vi.mock('@documenso/lib/client-only/providers/i18n-server', () => ({
   loadCatalog: vi.fn(async (lang: string) => ({ [lang]: {} })),
@@ -21,16 +19,40 @@ vi.mock('@documenso/lib/client-only/providers/i18n-server', () => ({
 vi.mock('@documenso/lib/jobs/client', () => ({ jobs: { triggerJob: vi.fn() } }));
 vi.mock('@documenso/prisma', () => ({
   prisma: {
-    webhook: { findFirst: vi.fn(async () => ({ id: 'webhook_1' })) },
+    webhook: { findFirst: async () => ({ id: 'webhook_1' }) },
     webhookCall: {
-      findFirst: vi.fn(async () => storedCall()),
-      findMany: vi.fn(async () => [storedCall()]),
-      count: vi.fn(async () => 1),
+      findFirst: async () => storedCall,
+      findMany: async () => [storedCall],
+      count: async () => 1,
     },
   },
 }));
 
 const TOKEN = 'live-signing-token';
+
+const sample = generateSampleWebhookPayload(WebhookTriggerEvents.DOCUMENT_SENT, 'https://example.com/hook');
+
+const withToken = (recipients: object[]) => recipients.map((recipient) => ({ ...recipient, token: TOKEN }));
+
+const storedCall = {
+  id: 'call_1',
+  webhookId: 'webhook_1',
+  status: 'SUCCESS',
+  event: sample.event,
+  url: 'https://example.com/hook',
+  responseCode: 200,
+  responseHeaders: {},
+  responseBody: null,
+  createdAt: new Date(),
+  requestBody: {
+    ...sample,
+    payload: {
+      ...sample.payload,
+      recipients: withToken(sample.payload.recipients),
+      Recipient: withToken(sample.payload.Recipient),
+    },
+  },
+};
 
 const logger = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), child: () => logger };
 
@@ -45,36 +67,6 @@ const caller = createCallerFactory(router({ find: findWebhookCallsRoute, resend:
 } as never);
 
 describe('a delivery stored with signing tokens', () => {
-  const sample = generateSampleWebhookPayload(WebhookTriggerEvents.DOCUMENT_SENT, 'https://example.com/hook');
-
-  const withToken = (recipients: object[]) => recipients.map((recipient) => ({ ...recipient, token: TOKEN }));
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    storedCall.mockReturnValue({
-      id: 'call_1',
-      webhookId: 'webhook_1',
-      status: 'SUCCESS',
-      event: sample.event,
-      url: 'https://example.com/hook',
-      responseCode: 200,
-      responseHeaders: {},
-      responseBody: null,
-      createdAt: new Date(),
-      requestBody: JSON.parse(
-        JSON.stringify({
-          ...sample,
-          payload: {
-            ...sample.payload,
-            recipients: withToken(sample.payload.recipients),
-            Recipient: withToken(sample.payload.Recipient),
-          },
-        }),
-      ),
-    });
-  });
-
   it('is shown in the webhook log without them', async () => {
     const { data } = await caller.find({ webhookId: 'webhook_1' });
 

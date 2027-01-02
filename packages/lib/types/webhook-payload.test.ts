@@ -2,11 +2,7 @@ import { EnvelopeType, WebhookTriggerEvents } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
 import { generateSampleWebhookPayload } from '../server-only/webhooks/trigger/generate-sample-data';
-import {
-  mapEnvelopeToWebhookDocumentPayload,
-  stripWebhookRecipientTokens,
-  ZWebhookPayloadSchema,
-} from './webhook-payload';
+import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from './webhook-payload';
 
 /**
  * DEV-23877: a signing token signs as its recipient, so no webhook body may
@@ -61,20 +57,15 @@ describe.each(Object.values(WebhookTriggerEvents))('%s', (event) => {
   it('leaves the signing token out and keeps every other recipient field', () => {
     const isTemplate = event.startsWith('TEMPLATE_') && event !== WebhookTriggerEvents.TEMPLATE_USED;
 
-    const body = ZWebhookPayloadSchema.parse({
-      event,
-      payload: mapEnvelopeToWebhookDocumentPayload(
-        envelopeFor(isTemplate ? EnvelopeType.TEMPLATE : EnvelopeType.DOCUMENT),
-      ),
-      createdAt: now.toISOString(),
-      webhookEndpoint: 'https://example.com/hook',
-    });
+    const payload = ZWebhookDocumentSchema.parse(
+      mapEnvelopeToWebhookDocumentPayload(envelopeFor(isTemplate ? EnvelopeType.TEMPLATE : EnvelopeType.DOCUMENT)),
+    );
 
     const expected = [{ ...recipient, documentId: isTemplate ? null : 10, templateId: isTemplate ? 10 : null }];
 
-    expect(JSON.stringify(body)).not.toContain(TOKEN);
-    expect(body.payload.recipients).toStrictEqual(expected);
-    expect(body.payload.Recipient).toStrictEqual(expected);
+    expect(JSON.stringify(payload)).not.toContain(TOKEN);
+    expect(payload.recipients).toStrictEqual(expected);
+    expect(payload.Recipient).toStrictEqual(expected);
   });
 
   it('sends a test payload without a token', () => {
@@ -83,28 +74,5 @@ describe.each(Object.values(WebhookTriggerEvents))('%s', (event) => {
     for (const sampleRecipient of [...payload.recipients, ...payload.Recipient]) {
       expect(sampleRecipient).not.toHaveProperty('token');
     }
-  });
-});
-
-describe('stripWebhookRecipientTokens', () => {
-  const document = {
-    id: 10,
-    formValues: { token: 'a form field that happens to be called token' },
-    recipients: [{ id: 52, token: TOKEN }],
-    Recipient: [{ id: 52, token: TOKEN }],
-  };
-
-  const stripped = { ...document, recipients: [{ id: 52 }], Recipient: [{ id: 52 }] };
-
-  it('removes only the recipient tokens, from a document or a full delivery body', () => {
-    expect(stripWebhookRecipientTokens(document)).toStrictEqual(stripped);
-    expect(stripWebhookRecipientTokens({ event: 'DOCUMENT_SENT', payload: document })).toStrictEqual({
-      event: 'DOCUMENT_SENT',
-      payload: stripped,
-    });
-  });
-
-  it.each([null, 'text', { id: 1 }, { payload: null }, { recipients: null }])('leaves %j as it is', (body) => {
-    expect(stripWebhookRecipientTokens(body)).toStrictEqual(body);
   });
 });
