@@ -265,8 +265,8 @@ export const DocumentSigningCompleteDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-lg border border-border bg-muted/50 p-4 text-center">
-          <p className="font-medium text-muted-foreground text-sm">{documentTitle}</p>
+        <div className="min-w-0 rounded-lg border border-border bg-muted/50 p-4 text-center">
+          <p className="break-words font-medium text-muted-foreground text-sm">{documentTitle}</p>
         </div>
 
         {!showTwoFactorForm && (
