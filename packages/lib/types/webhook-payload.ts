@@ -12,12 +12,15 @@ import {
   SigningStatus,
   WebhookTriggerEvents,
 } from '@prisma/client';
+import { isPlainObject, omit } from 'remeda';
 import { z } from 'zod';
 
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '../utils/envelope';
 
 /**
  * Schema for recipient data in webhook payloads.
+ *
+ * Never add the recipient's `token`: whoever holds it can sign as that recipient.
  */
 export const ZWebhookRecipientSchema = z.object({
   id: z.number(),
@@ -25,7 +28,6 @@ export const ZWebhookRecipientSchema = z.object({
   templateId: z.number().nullable(),
   email: z.string(),
   name: z.string(),
-  token: z.string(),
   documentDeletedAt: z.coerce.date().nullable(),
   expiresAt: z.coerce.date().nullable(),
   expirationNotifiedAt: z.coerce.date().nullable(),
@@ -102,6 +104,35 @@ export type TWebhookRecipient = z.infer<typeof ZWebhookRecipientSchema>;
 export type TWebhookDocument = z.infer<typeof ZWebhookDocumentSchema>;
 export type WebhookPayload = z.infer<typeof ZWebhookPayloadSchema>;
 
+/**
+ * Removes the recipient signing tokens from a webhook body that was stored or
+ * queued while the payload still carried them. Takes the full delivery body or
+ * the document inside it.
+ */
+export const stripWebhookRecipientTokens = (body: unknown): unknown => {
+  if (!isPlainObject(body)) {
+    return body;
+  }
+
+  const stripped: Record<string, unknown> = { ...body };
+
+  for (const key of ['recipients', 'Recipient']) {
+    const recipients = stripped[key];
+
+    if (Array.isArray(recipients)) {
+      stripped[key] = recipients.map((recipient: unknown) =>
+        isPlainObject(recipient) ? omit(recipient, ['token']) : recipient,
+      );
+    }
+  }
+
+  if ('payload' in stripped) {
+    stripped.payload = stripWebhookRecipientTokens(stripped.payload);
+  }
+
+  return stripped;
+};
+
 export const mapEnvelopeToWebhookDocumentPayload = (
   envelope: Envelope & {
     recipients: Recipient[];
@@ -121,7 +152,6 @@ export const mapEnvelopeToWebhookDocumentPayload = (
     templateId: envelope.type === EnvelopeType.TEMPLATE ? legacyId : null,
     email: recipient.email,
     name: recipient.name,
-    token: recipient.token,
     documentDeletedAt: recipient.documentDeletedAt,
     expiresAt: recipient.expiresAt,
     expirationNotifiedAt: recipient.expirationNotifiedAt,

@@ -60,4 +60,19 @@ describe('execute-webhook handler', () => {
 
     expect(executeWebhookCallMock).toHaveBeenCalledOnce();
   });
+
+  it('neither sends nor stores a signing token from a job queued before tokens left the payload', async () => {
+    findUniqueOrThrowMock.mockResolvedValue({ id: 'wh_1', enabled: true, webhookUrl: 'https://new', secret: 's' });
+
+    const document = { id: 1, formValues: { token: 'a form field that happens to be called token' } };
+    const recipients = [{ id: 7, email: 'signer@example.com', token: 'live-signing-token' }];
+
+    await run({ payload: { ...payload, data: { ...document, recipients, Recipient: recipients } }, io });
+
+    const stripped = [{ id: 7, email: 'signer@example.com' }];
+    const expected = { ...document, recipients: stripped, Recipient: stripped };
+
+    expect(executeWebhookCallMock.mock.calls[0][0].body.payload).toEqual(expected);
+    expect(webhookCallCreateMock.mock.calls[0][0].data.requestBody.payload).toEqual(expected);
+  });
 });
